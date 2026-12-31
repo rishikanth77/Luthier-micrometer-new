@@ -240,6 +240,9 @@
     time: 0,
     elapsed: 0,
     elapsedFrozen: null,
+    // Level 2 obstacle cycle: warning -> active -> recovery
+    surgePhase: 'recovery',
+    surgeTimer: 4.0,
     pressure: 22,       // 0..100, exceeds 100 -> rupture
     tension: 14,        // 0..100, reaches 100 -> dissonant strings block route
     calibrated: 0,
@@ -344,6 +347,8 @@
     state.time = 0;
     state.elapsed = 0;
     state.elapsedFrozen = null;
+    state.surgePhase = 'recovery';
+    state.surgeTimer = 4.0;
     state.pressure = cfg.startPressure;
     state.tension = cfg.startTension;
     state.calibrated = 0;
@@ -531,9 +536,26 @@
 
     // Passive pressure & dissonant string tension creep (inactive during guided practice)
     if (!state.isPractice) {
+      // Advance Level 2 timed obstacle cycle: recovery (4s) -> warning (2s) -> active (3s)
+      state.surgeTimer -= dt;
+      if (state.surgeTimer <= 0) {
+        if (state.surgePhase === 'recovery') {
+          state.surgePhase = 'warning';
+          state.surgeTimer = 2.0;
+        } else if (state.surgePhase === 'warning') {
+          state.surgePhase = 'active';
+          state.surgeTimer = 3.0;
+          state.shake = Math.max(state.shake, 4);
+        } else {
+          state.surgePhase = 'recovery';
+          state.surgeTimer = 4.0;
+        }
+      }
+
       const alignedCount = state.benches.filter(isBenchAligned).length;
-      const pressureCreep = 2.6 + state.shift * 0.45 - alignedCount * 0.55;
-      const tensionCreep = 1.9 + state.shift * 0.4 + (state.pressure > REDLINE ? 2.4 : 0) - alignedCount * 0.4;
+      const surgeMult = state.surgePhase === 'active' ? 1.9 : (state.surgePhase === 'recovery' ? 0.5 : 1.0);
+      const pressureCreep = (2.6 + state.shift * 0.45 - alignedCount * 0.55) * surgeMult;
+      const tensionCreep = (1.9 + state.shift * 0.4 + (state.pressure > REDLINE ? 2.4 : 0) - alignedCount * 0.4) * surgeMult;
 
       state.pressure = Math.max(0, Math.min(100, state.pressure + pressureCreep * dt));
       state.tension = Math.max(0, Math.min(100, state.tension + tensionCreep * dt));
@@ -757,7 +779,13 @@
 
     ctx.fillStyle = '#b49262';
     ctx.font = '9px "Courier New", monospace';
-    ctx.fillText(state.isPractice ? 'PRACTICE MODE' : 'CRITICAL REDLINE', cx, cy + r + 18);
+    ctx.fillText(
+      state.isPractice
+        ? 'PRACTICE MODE'
+        : `SURGE: ${state.surgePhase.toUpperCase()} (${state.surgeTimer.toFixed(1)}s)`,
+      cx,
+      cy + r + 18
+    );
     ctx.restore();
   }
 
