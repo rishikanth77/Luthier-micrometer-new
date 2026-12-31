@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FRETWARD — Acoustic Micrometer Workshop</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="stage">
+    <canvas id="gameCanvas" width="1280" height="720"></canvas>
+
+    <!-- Title Overlay -->
+    <div id="titleOverlay" class="overlay active">
+      <div class="card">
+        <div class="eyebrow">NIGHT SHIFT &middot; BENCH LOG 04</div>
+        <h1>FRETWARD</h1>
+        <p class="tagline">
+          Dial the screw-thimbles across three soundboard-fret micrometer rigs.<br />
+          Align each narrow bridge before the rolling marble reaches the gap.<br />
+          Keep the central pressure gauge below its critical redline before dissonant string tension blocks the route.
+        </p>
+        <div class="controls-grid">
+          <span><strong>Drag / Wheel</strong> on a rig to dial its thimble</span>
+          <span><strong>1–3 / ↑↓</strong> select bench &middot; <strong>←→ / AD</strong> dial</span>
+          <span><strong>Space</strong> dampen selected bench string</span>
+        </div>
+        <button id="startBtn" type="button">START SHIFT</button>
+      </div>
+    </div>
+
+    <!-- End Overlay (Game Over / Shift Complete) -->
+    <div id="endOverlay" class="overlay">
+      <div class="card">
+        <div id="endEyebrow" class="eyebrow">RESONANCE RUPTURE</div>
+        <h2 id="endTitle">SHIFT FAILED</h2>
+        <p id="endReason" class="tagline">Pressure exceeded the critical redline.</p>
+        <div id="endStats" class="stats-row"></div>
+        <div class="btn-row">
+          <button id="restartBtn" type="button">RESTART SHIFT</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Minimal floating audio toggle -->
+    <button id="muteBtn" type="button" title="Toggle workshop audio" aria-label="Toggle audio">AUDIO: ON</button>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>

@@ -1,0 +1,1032 @@
+(() => {
+  'use strict';
+
+  // Logical canvas resolution
+  const W = 1280;
+  const H = 720;
+
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+
+  const titleOverlay = document.getElementById('titleOverlay');
+  const endOverlay = document.getElementById('endOverlay');
+  const endEyebrow = document.getElementById('endEyebrow');
+  const endTitle = document.getElementById('endTitle');
+  const endReason = document.getElementById('endReason');
+  const endStats = document.getElementById('endStats');
+  const startBtn = document.getElementById('startBtn');
+  const restartBtn = document.getElementById('restartBtn');
+  const muteBtn = document.getElementById('muteBtn');
+
+  // Workshop audio synthesizer (pure Web Audio, unlocked on Start click)
+  const AudioEngine = {
+    ctx: null,
+    master: null,
+    droneOsc: null,
+    droneGain: null,
+    muted: false,
+    lastClickTime: 0,
+
+    init() {
+      if (this.ctx) {
+        if (this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
+        return;
+      }
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      this.ctx = new AC();
+      this.master = this.ctx.createGain();
+      this.master.gain.value = this.muted ? 0 : 0.35;
+      this.master.connect(this.ctx.destination);
+
+      // Subtle bowed-wood workshop drone
+      this.droneOsc = this.ctx.createOscillator();
+      const sub = this.ctx.createOscillator();
+      const filter = this.ctx.createBiquadFilter();
+      this.droneGain = this.ctx.createGain();
+
+      this.droneOsc.type = 'sawtooth';
+      this.droneOsc.frequency.value = 52;
+      sub.type = 'triangle';
+      sub.frequency.value = 78.2;
+
+      filter.type = 'lowpass';
+      filter.frequency.value = 140;
+
+      this.droneGain.gain.value = 0.0;
+
+      this.droneOsc.connect(filter);
+      sub.connect(filter);
+      filter.connect(this.droneGain);
+      this.droneGain.connect(this.master);
+
+      this.droneOsc.start();
+      sub.start();
+    },
+
+    setMuted(flag) {
+      this.muted = flag;
+      if (this.master && this.ctx) {
+        this.master.gain.setTargetAtTime(flag ? 0 : 0.35, this.ctx.currentTime, 0.04);
+      }
+      muteBtn.textContent = flag ? 'AUDIO: OFF' : 'AUDIO: ON';
+    },
+
+    updateDrone(tension, pressure, active) {
+      if (!this.ctx || !this.droneGain || !this.droneOsc) return;
+      const now = this.ctx.currentTime;
+      const targetGain = active ? 0.06 + tension * 0.0011 + Math.max(0, pressure - 50) * 0.0016 : 0.02;
+      const targetFreq = 52 + tension * 0.14 + Math.max(0, pressure - 60) * 0.25;
+      this.droneGain.gain.setTargetAtTime(targetGain, now, 0.12);
+      this.droneOsc.frequency.setTargetAtTime(targetFreq, now, 0.15);
+    },
+
+    playThimbleClick() {
+      if (!this.ctx || this.muted) return;
+      const now = this.ctx.currentTime;
+      if (now - this.lastClickTime < 0.045) return;
+      this.lastClickTime = now;
+
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(640 + Math.random() * 140, now);
+      osc.frequency.exponentialRampToValueAtTime(220, now + 0.03);
+      g.gain.setValueAtTime(0.14, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
+      osc.connect(g);
+      g.connect(this.master);
+      osc.start(now);
+      osc.stop(now + 0.04);
+    },
+
+    playPassChime(pitchIndex) {
+      if (!this.ctx || this.muted) return;
+      const now = this.ctx.currentTime;
+      const freqs = [293.66, 349.23, 440]; // D4, F4, A4
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freqs[pitchIndex % freqs.length], now);
+      osc.frequency.exponentialRampToValueAtTime(freqs[pitchIndex % freqs.length] * 1.005, now + 0.35);
+      g.gain.setValueAtTime(0.22, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+      osc.connect(g);
+      g.connect(this.master);
+      osc.start(now);
+      osc.stop(now + 0.48);
+    },
+
+    playDissonantScrape() {
+      if (!this.ctx || this.muted) return;
+      const now = this.ctx.currentTime;
+      const freqs = [138, 146.8];
+      freqs.forEach((f) => {
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(f, now);
+        osc.frequency.linearRampToValueAtTime(f * 0.86, now + 0.32);
+        g.gain.setValueAtTime(0.13, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+        osc.connect(g);
+        g.connect(this.master);
+        osc.start(now);
+        osc.stop(now + 0.38);
+      });
+    },
+
+    playDampenThump() {
+      if (!this.ctx || this.muted) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(160, now);
+      osc.frequency.exponentialRampToValueAtTime(55, now + 0.14);
+      g.gain.setValueAtTime(0.2, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+      osc.connect(g);
+      g.connect(this.master);
+      osc.start(now);
+      osc.stop(now + 0.18);
+    },
+
+    playRupture() {
+      if (!this.ctx || this.muted) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(110, now);
+      osc.frequency.exponentialRampToValueAtTime(28, now + 0.9);
+      g.gain.setValueAtTime(0.35, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.95);
+      osc.connect(g);
+      g.connect(this.master);
+      osc.start(now);
+      osc.stop(now + 1.0);
+    },
+  };
+
+  // Layout geometry for the 3 acoustic workshop benches
+  const BENCH_COUNT = 3;
+  const BENCH_LEFT = 110;
+  const BENCH_RIGHT = 940;
+  const BENCH_WIDTH = BENCH_RIGHT - BENCH_LEFT;
+  const BENCH_HEIGHT = 118;
+  const BENCH_Y = [242, 396, 550];
+  const BRIDGE_X = 560; // Center of the fret micrometer rig
+  const THIMBLE_X = 760;
+  const FUNNEL_X = 1045;
+  const REDLINE = 80; // Critical pressure redline threshold
+
+  // Game state
+  const state = {
+    mode: 'title', // 'title' | 'playing' | 'won' | 'lost'
+    time: 0,
+    pressure: 22,       // 0..100, exceeds 100 -> rupture
+    tension: 14,        // 0..100, reaches 100 -> dissonant strings block route
+    calibrated: 0,
+    quota: 12,
+    missed: 0,
+    shift: 1,
+    selectedBench: 0,
+    shake: 0,
+    flashRed: 0,
+    lampSway: 0,
+    spawnTimer: 1.4,
+    keys: {},
+    dragBench: -1,
+    dragLastX: 0,
+    benches: [],
+    marbles: [],
+    sparks: [],
+    dust: [],
+  };
+
+  function createDust() {
+    state.dust = [];
+    for (let i = 0; i < 42; i++) {
+      state.dust.push({
+        x: Math.random() * W,
+        y: Math.random() * H,
+        r: 0.8 + Math.random() * 1.8,
+        vx: -4 + Math.random() * 8,
+        vy: 5 + Math.random() * 14,
+        alpha: 0.1 + Math.random() * 0.25,
+      });
+    }
+  }
+
+  function createBenches() {
+    const labels = ['BENCH I · TREBLE', 'BENCH II · TENOR', 'BENCH III · BASS'];
+    state.benches = Array.from({ length: BENCH_COUNT }, (_, i) => ({
+      index: i,
+      label: labels[i],
+      y: BENCH_Y[i],
+      dial: 0.5,              // 0..1 controlled by screw-thimble
+      target: 0.22 + Math.random() * 0.56, // 0..1 target fret notch
+      tolerance: 0.105,       // narrow bridge alignment window
+      driftDir: Math.random() < 0.5 ? -1 : 1,
+      driftSpeed: 0.02 + i * 0.005,
+      stringVib: 0.2,
+      dampenCooldown: 0,
+      statusFlash: 0,         // >0 green ok, <0 red miss
+      thimbleAngle: 0,
+    }));
+  }
+
+  function resetGame(nextShift = false) {
+    state.mode = 'playing';
+    state.time = 0;
+    state.pressure = 22;
+    state.tension = 14;
+    state.calibrated = 0;
+    state.missed = 0;
+    state.shift = nextShift ? state.shift + 1 : 1;
+    state.quota = 10 + state.shift * 2;
+    state.selectedBench = 0;
+    state.shake = 0;
+    state.flashRed = 0;
+    state.spawnTimer = 0.8;
+    state.dragBench = -1;
+    state.marbles = [];
+    state.sparks = [];
+    createBenches();
+    spawnMarble(0);
+    titleOverlay.classList.remove('active');
+    endOverlay.classList.remove('active');
+  }
+
+  function spawnMarble(forcedBench = -1) {
+    const idx = forcedBench >= 0 ? forcedBench : Math.floor(Math.random() * BENCH_COUNT);
+    const bench = state.benches[idx];
+    // Ensure target is visibly offset from current dial so the player must calibrate
+    if (Math.abs(bench.target - bench.dial) < 0.16) {
+      const shift = Math.random() < 0.5 ? -0.3 : 0.3;
+      bench.target = Math.max(0.14, Math.min(0.86, bench.dial + shift));
+    }
+    const baseSpeed = 96 + state.shift * 14 + state.tension * 0.35;
+    state.marbles.push({
+      benchIndex: idx,
+      x: BENCH_LEFT + 28,
+      yOffset: 0,
+      speed: baseSpeed + Math.random() * 18,
+      radius: 10,
+      resolved: false,
+      passed: false,
+      rot: 0,
+      alpha: 1,
+    });
+  }
+
+  function emitSparks(x, y, color, count = 12) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 40 + Math.random() * 160;
+      state.sparks.push({
+        x,
+        y,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd - 35,
+        life: 0.35 + Math.random() * 0.35,
+        maxLife: 0.7,
+        color,
+      });
+    }
+  }
+
+  function isBenchAligned(bench) {
+    return Math.abs(bench.dial - bench.target) <= bench.tolerance;
+  }
+
+  function adjustBenchDial(bench, delta) {
+    const prev = bench.dial;
+    bench.dial = Math.max(0, Math.min(1, bench.dial + delta));
+    bench.thimbleAngle += (bench.dial - prev) * Math.PI * 10;
+    if (Math.abs(bench.dial - prev) > 0.002) {
+      AudioEngine.playThimbleClick();
+    }
+  }
+
+  function dampenSelectedBench() {
+    if (state.mode !== 'playing') return;
+    const bench = state.benches[state.selectedBench];
+    if (bench.dampenCooldown > 0) return;
+    bench.dampenCooldown = 1.6;
+    bench.stringVib = 0;
+    if (isBenchAligned(bench)) {
+      state.tension = Math.max(0, state.tension - 7.5);
+      state.pressure = Math.max(0, state.pressure - 4.5);
+      bench.statusFlash = 0.6;
+      emitSparks(BRIDGE_X, bench.y + BENCH_HEIGHT * 0.5, '#e8c474', 8);
+    } else {
+      // Dampening out of tune causes a slight dissonant twitch
+      state.tension = Math.min(100, state.tension + 3);
+      bench.statusFlash = -0.35;
+    }
+    AudioEngine.playDampenThump();
+  }
+
+  function triggerEnd(won, reason) {
+    state.mode = won ? 'won' : 'lost';
+    if (!won) {
+      AudioEngine.playRupture();
+      state.shake = 18;
+      state.flashRed = 0.85;
+    }
+    endEyebrow.textContent = won ? `SHIFT ${state.shift} COMPLETE` : 'RESONANCE RUPTURE';
+    endTitle.textContent = won ? 'ROUTE STABILIZED' : 'WORKSHOP OVERPRESSURE';
+    endReason.textContent = reason;
+    endStats.innerHTML = `
+      <div>CALIBRATED<strong>${state.calibrated} / ${state.quota}</strong></div>
+      <div>MISSED<strong>${state.missed}</strong></div>
+      <div>PEAK TENSION<strong>${Math.round(state.tension)}%</strong></div>
+    `;
+    restartBtn.textContent = won ? `NEXT SHIFT (${state.shift + 1})` : 'RESTART SHIFT';
+    endOverlay.classList.add('active');
+  }
+
+  // Update simulation
+  function update(dt) {
+    state.time += dt;
+    state.lampSway = Math.sin(state.time * 0.9) * 18;
+
+    // Ambient dust motes
+    for (const d of state.dust) {
+      d.x += d.vx * dt;
+      d.y += d.vy * dt;
+      if (d.y > H) {
+        d.y = -6;
+        d.x = Math.random() * W;
+      }
+      if (d.x < 0) d.x = W;
+      if (d.x > W) d.x = 0;
+    }
+
+    // Sparks
+    for (let i = state.sparks.length - 1; i >= 0; i--) {
+      const s = state.sparks[i];
+      s.life -= dt;
+      if (s.life <= 0) {
+        state.sparks.splice(i, 1);
+        continue;
+      }
+      s.vy += 260 * dt;
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+    }
+
+    state.shake = Math.max(0, state.shake - dt * 28);
+    state.flashRed = Math.max(0, state.flashRed - dt * 1.4);
+
+    if (state.mode !== 'playing') {
+      AudioEngine.updateDrone(state.tension, state.pressure, false);
+      return;
+    }
+
+    // Keyboard dialing
+    const activeBench = state.benches[state.selectedBench];
+    const dialRate = (state.keys['ShiftLeft'] || state.keys['ShiftRight']) ? 0.32 : 0.72;
+    if (state.keys['ArrowLeft'] || state.keys['KeyA']) {
+      adjustBenchDial(activeBench, -dialRate * dt);
+    }
+    if (state.keys['ArrowRight'] || state.keys['KeyD']) {
+      adjustBenchDial(activeBench, dialRate * dt);
+    }
+
+    // Passive pressure & dissonant string tension creep
+    const alignedCount = state.benches.filter(isBenchAligned).length;
+    const pressureCreep = 2.6 + state.shift * 0.45 - alignedCount * 0.55;
+    const tensionCreep = 1.9 + state.shift * 0.4 + (state.pressure > REDLINE ? 2.4 : 0) - alignedCount * 0.4;
+
+    state.pressure = Math.max(0, Math.min(100, state.pressure + pressureCreep * dt));
+    state.tension = Math.max(0, Math.min(100, state.tension + tensionCreep * dt));
+
+    // Bench fret drift & vibration
+    for (const bench of state.benches) {
+      bench.target += bench.driftDir * bench.driftSpeed * (1 + state.shift * 0.12) * dt;
+      if (bench.target < 0.14 || bench.target > 0.86) {
+        bench.driftDir *= -1;
+        bench.target = Math.max(0.14, Math.min(0.86, bench.target));
+      }
+      bench.dampenCooldown = Math.max(0, bench.dampenCooldown - dt);
+      if (bench.statusFlash > 0) bench.statusFlash = Math.max(0, bench.statusFlash - dt * 1.8);
+      if (bench.statusFlash < 0) bench.statusFlash = Math.min(0, bench.statusFlash + dt * 1.8);
+
+      const targetVib = 0.25 + (state.tension / 100) * 1.35 + (isBenchAligned(bench) ? 0 : 0.35);
+      bench.stringVib += (targetVib - bench.stringVib) * Math.min(1, dt * 4);
+    }
+
+    // Spawn rolling marbles
+    state.spawnTimer -= dt;
+    if (state.spawnTimer <= 0 && state.marbles.length < 5) {
+      spawnMarble();
+      state.spawnTimer = Math.max(1.45, 3.05 - state.shift * 0.25 - state.tension * 0.008);
+    }
+
+    // Update rolling marbles
+    for (let i = state.marbles.length - 1; i >= 0; i--) {
+      const m = state.marbles[i];
+      const bench = state.benches[m.benchIndex];
+      m.x += m.speed * dt;
+      m.rot += (m.speed * dt) / m.radius;
+
+      // Evaluate crossing at the narrow micrometer bridge
+      if (!m.resolved && m.x >= BRIDGE_X) {
+        m.resolved = true;
+        if (isBenchAligned(bench)) {
+          m.passed = true;
+          state.calibrated += 1;
+          state.pressure = Math.max(0, state.pressure - 9.5);
+          state.tension = Math.max(0, state.tension - 8.5);
+          bench.statusFlash = 1.0;
+          // Shift next target fret slightly
+          bench.target = Math.max(0.14, Math.min(0.86, bench.target + (Math.random() < 0.5 ? -0.22 : 0.22)));
+          emitSparks(BRIDGE_X, bench.y + BENCH_HEIGHT * 0.5, '#f0cf8f', 14);
+          AudioEngine.playPassChime(m.benchIndex);
+        } else {
+          m.passed = false;
+          state.missed += 1;
+          state.pressure = Math.min(100, state.pressure + 14);
+          state.tension = Math.min(100, state.tension + 13);
+          state.shake = 10;
+          state.flashRed = 0.45;
+          bench.statusFlash = -1.0;
+          bench.stringVib = 2.4;
+          emitSparks(BRIDGE_X, bench.y + BENCH_HEIGHT * 0.5, '#d94534', 18);
+          AudioEngine.playDissonantScrape();
+        }
+      }
+
+      if (m.resolved && !m.passed) {
+        m.yOffset += 110 * dt;
+        m.alpha = Math.max(0, m.alpha - dt * 1.6);
+      }
+
+      if (m.x > FUNNEL_X || m.alpha <= 0) {
+        state.marbles.splice(i, 1);
+      }
+    }
+
+    AudioEngine.updateDrone(state.tension, state.pressure, true);
+
+    // Win / Loss checks
+    if (state.pressure >= 100) {
+      triggerEnd(false, 'The central pressure gauge blew past its critical redline.');
+    } else if (state.tension >= 100) {
+      triggerEnd(false, 'Dissonant string tension snapped across the funnel and blocked the route.');
+    } else if (state.calibrated >= state.quota) {
+      triggerEnd(true, `All ${state.quota} marbles calibrated across the benches before rupture.`);
+    }
+  }
+
+  // Rendering helpers
+  function drawBackground() {
+    const grad = ctx.createLinearGradient(0, 0, 0, H);
+    grad.addColorStop(0, '#140e0b');
+    grad.addColorStop(0.5, '#0f0a08');
+    grad.addColorStop(1, '#080504');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+
+    // Subtle wooden wall planks
+    ctx.strokeStyle = 'rgba(255, 210, 150, 0.03)';
+    ctx.lineWidth = 1;
+    for (let x = 0; x < W; x += 96) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, H);
+      ctx.stroke();
+    }
+
+    // Overhead swinging workshop lamp cone
+    const lampX = W * 0.46 + state.lampSway;
+    const flicker = state.pressure > REDLINE ? 0.85 + Math.random() * 0.18 : 1;
+    const cone = ctx.createRadialGradient(lampX, 60, 20, lampX, 340, 640);
+    cone.addColorStop(0, `rgba(228, 170, 92, ${0.16 * flicker})`);
+    cone.addColorStop(0.5, `rgba(180, 110, 48, ${0.06 * flicker})`);
+    cone.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = cone;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  function drawPressureGauge() {
+    const cx = W * 0.5;
+    const cy = 114;
+    const r = 74;
+
+    // Outer brass bezel
+    ctx.save();
+    const bezel = ctx.createRadialGradient(cx - 18, cy - 22, 10, cx, cy, r + 14);
+    bezel.addColorStop(0, '#e3be78');
+    bezel.addColorStop(0.55, '#8c6633');
+    bezel.addColorStop(1, '#3b2914');
+    ctx.fillStyle = bezel;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r + 10, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Gauge face
+    ctx.fillStyle = '#18120e';
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Redline arc (78%..100%)
+    const startA = Math.PI * 0.78;
+    const endA = Math.PI * 2.22;
+    const span = endA - startA;
+    const redStart = startA + span * (REDLINE / 100);
+
+    ctx.strokeStyle = 'rgba(204, 58, 43, 0.85)';
+    ctx.lineWidth = 10;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r - 14, redStart, endA);
+    ctx.stroke();
+
+    // Safe brass arc
+    ctx.strokeStyle = 'rgba(216, 178, 110, 0.35)';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r - 14, startA, redStart);
+    ctx.stroke();
+
+    // Tick marks
+    for (let i = 0; i <= 10; i++) {
+      const a = startA + span * (i / 10);
+      const inner = i % 2 === 0 ? r - 24 : r - 18;
+      ctx.strokeStyle = i >= 8 ? '#e35542' : '#d6c19e';
+      ctx.lineWidth = i % 2 === 0 ? 2 : 1;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * inner, cy + Math.sin(a) * inner);
+      ctx.lineTo(cx + Math.cos(a) * (r - 6), cy + Math.sin(a) * (r - 6));
+      ctx.stroke();
+    }
+
+    // Needle
+    const jitter = state.pressure > REDLINE ? (Math.random() - 0.5) * 0.08 : 0;
+    const needleA = startA + span * (state.pressure / 100) + jitter;
+    ctx.strokeStyle = state.pressure > REDLINE ? '#ff5540' : '#f0d8a8';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(cx - Math.cos(needleA) * 12, cy - Math.sin(needleA) * 12);
+    ctx.lineTo(cx + Math.cos(needleA) * (r - 12), cy + Math.sin(needleA) * (r - 12));
+    ctx.stroke();
+
+    // Center rivet
+    ctx.fillStyle = '#c99f5c';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 7, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Digital readout
+    ctx.fillStyle = state.pressure > REDLINE ? '#ff6b57' : '#e6dac3';
+    ctx.font = 'bold 14px "Courier New", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(`PRESSURE ${Math.round(state.pressure)}%`, cx, cy + 40);
+
+    ctx.fillStyle = '#b49262';
+    ctx.font = '11px "Courier New", monospace';
+    ctx.fillText('CRITICAL REDLINE', cx, cy + r + 24);
+    ctx.restore();
+  }
+
+  function drawHudPanels() {
+    ctx.save();
+    // Left panel: Quota & Shift
+    ctx.fillStyle = 'rgba(20, 14, 10, 0.8)';
+    ctx.strokeStyle = 'rgba(196, 154, 90, 0.32)';
+    ctx.lineWidth = 1;
+    ctx.fillRect(110, 56, 290, 106);
+    ctx.strokeRect(110, 56, 290, 106);
+
+    ctx.fillStyle = '#b78e52';
+    ctx.font = '12px "Courier New", monospace';
+    ctx.textAlign = 'left';
+    ctx.fillText(`SHIFT 0${state.shift} · MARBLES CALIBRATED`, 130, 84);
+
+    ctx.fillStyle = '#f0dec0';
+    ctx.font = 'bold 34px Georgia, serif';
+    ctx.fillText(`${state.calibrated} / ${state.quota}`, 130, 126);
+
+    ctx.fillStyle = '#9c876a';
+    ctx.font = '11px "Courier New", monospace';
+    ctx.fillText(`MISSED: ${state.missed}   SPACE: DAMPEN BENCH`, 130, 148);
+
+    // Right panel: Dissonant String Tension
+    ctx.fillStyle = 'rgba(20, 14, 10, 0.8)';
+    ctx.strokeStyle = state.tension > 70 ? 'rgba(217, 69, 52, 0.65)' : 'rgba(196, 154, 90, 0.32)';
+    ctx.fillRect(880, 56, 290, 106);
+    ctx.strokeRect(880, 56, 290, 106);
+
+    ctx.fillStyle = state.tension > 70 ? '#e36350' : '#b78e52';
+    ctx.font = '12px "Courier New", monospace';
+    ctx.fillText('DISSONANT STRING TENSION', 900, 84);
+
+    // Bar
+    ctx.fillStyle = '#241812';
+    ctx.fillRect(900, 102, 250, 22);
+    const fillW = (state.tension / 100) * 250;
+    const barGrad = ctx.createLinearGradient(900, 0, 1150, 0);
+    barGrad.addColorStop(0, '#c49a5a');
+    barGrad.addColorStop(0.65, '#d96e34');
+    barGrad.addColorStop(1, '#cf3223');
+    ctx.fillStyle = barGrad;
+    ctx.fillRect(900, 102, fillW, 22);
+    ctx.strokeStyle = 'rgba(230, 218, 195, 0.25)';
+    ctx.strokeRect(900, 102, 250, 22);
+
+    ctx.fillStyle = '#cbb593';
+    ctx.font = '11px "Courier New", monospace';
+    ctx.fillText(`${Math.round(state.tension)}% — ROUTE ${state.tension > 75 ? 'NEARLY BLOCKED' : 'OPEN'}`, 900, 146);
+    ctx.restore();
+  }
+
+  function drawResonatorFunnel() {
+    const fx = FUNNEL_X;
+    ctx.save();
+    // Vertical brass collector chute
+    ctx.fillStyle = '#18110c';
+    ctx.strokeStyle = '#73532d';
+    ctx.lineWidth = 2;
+    ctx.fillRect(fx - 26, 232, 110, 446);
+    ctx.strokeRect(fx - 26, 232, 110, 446);
+
+    ctx.fillStyle = '#b78e52';
+    ctx.font = '11px "Courier New", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('RESONATOR', fx + 29, 258);
+    ctx.fillText('ROUTE', fx + 29, 272);
+
+    // Dissonant tension strings crossing and blocking the route as tension climbs
+    const blockCount = Math.floor((state.tension / 100) * 14);
+    for (let i = 0; i < 14; i++) {
+      const sy = 294 + i * 26;
+      const active = i < blockCount;
+      const vib = active ? Math.sin(state.time * (28 + i * 3)) * 2.5 : 0;
+      ctx.strokeStyle = active ? 'rgba(220, 62, 46, 0.92)' : 'rgba(180, 140, 86, 0.14)';
+      ctx.lineWidth = active ? 2.4 : 1;
+      ctx.beginPath();
+      ctx.moveTo(fx - 24, sy);
+      ctx.quadraticCurveTo(fx + 29, sy + vib, fx + 82, sy);
+      ctx.stroke();
+    }
+
+    // Dark hollow warning glow when near blocked
+    if (state.tension > 65) {
+      const glow = (state.tension - 65) / 35;
+      ctx.fillStyle = `rgba(204, 48, 34, ${glow * 0.16})`;
+      ctx.fillRect(fx - 26, 232, 110, 446);
+    }
+    ctx.restore();
+  }
+
+  function drawBench(bench) {
+    const y = bench.y;
+    const midY = y + BENCH_HEIGHT * 0.5;
+    const isSelected = bench.index === state.selectedBench;
+    const aligned = isBenchAligned(bench);
+
+    ctx.save();
+
+    // Walnut bench body
+    const wood = ctx.createLinearGradient(0, y, 0, y + BENCH_HEIGHT);
+    wood.addColorStop(0, isSelected ? '#2e2017' : '#241912');
+    wood.addColorStop(1, '#150e0a');
+    ctx.fillStyle = wood;
+    ctx.fillRect(BENCH_LEFT, y, BENCH_WIDTH, BENCH_HEIGHT);
+
+    // Selection or status flash border
+    let borderCol = isSelected ? '#e0b46b' : '#574027';
+    if (bench.statusFlash > 0) borderCol = `rgba(240, 210, 130, ${0.5 + bench.statusFlash * 0.5})`;
+    if (bench.statusFlash < 0) borderCol = `rgba(224, 70, 52, ${0.5 + Math.abs(bench.statusFlash) * 0.5})`;
+    ctx.strokeStyle = borderCol;
+    ctx.lineWidth = isSelected ? 2 : 1;
+    ctx.strokeRect(BENCH_LEFT, y, BENCH_WIDTH, BENCH_HEIGHT);
+
+    // Carved subtle f-hole emblem
+    ctx.strokeStyle = 'rgba(18, 10, 6, 0.7)';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(BENCH_LEFT + 95, y + 26);
+    ctx.bezierCurveTo(BENCH_LEFT + 118, y + 40, BENCH_LEFT + 72, y + 76, BENCH_LEFT + 98, y + 92);
+    ctx.stroke();
+
+    // Bench label
+    ctx.fillStyle = isSelected ? '#f0cf8f' : '#9c8363';
+    ctx.font = '11px "Courier New", monospace';
+    ctx.textAlign = 'left';
+    ctx.fillText(bench.label, BENCH_LEFT + 14, y + 18);
+
+    // Dampen indicator
+    ctx.textAlign = 'right';
+    ctx.fillStyle = bench.dampenCooldown > 0 ? '#6e5c47' : '#b78e52';
+    ctx.fillText(bench.dampenCooldown > 0 ? 'DAMPENING...' : `[${bench.index + 1}] READY`, BENCH_RIGHT - 14, y + 18);
+
+    // Marble rolling track rail
+    ctx.strokeStyle = '#6f5a40';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(BENCH_LEFT, midY);
+    ctx.lineTo(FUNNEL_X - 26, midY);
+    ctx.stroke();
+
+    // Vibrating acoustic strings across the soundboard
+    for (let s = -1; s <= 1; s += 2) {
+      const sy = midY + s * 28;
+      const amp = bench.stringVib * (s === -1 ? 3.5 : 2.8);
+      const offset = Math.sin(state.time * (22 + bench.index * 5) + s) * amp;
+      ctx.strokeStyle = state.tension > 70 ? 'rgba(220, 88, 62, 0.65)' : 'rgba(218, 188, 130, 0.35)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(BENCH_LEFT + 12, sy);
+      ctx.quadraticCurveTo(BENCH_LEFT + BENCH_WIDTH * 0.5, sy + offset, BENCH_RIGHT - 12, sy);
+      ctx.stroke();
+    }
+
+    // --- Soundboard-Fret Micrometer Bridge ---
+    const slotTop = y + 26;
+    const slotH = BENCH_HEIGHT - 44;
+    const targetY = slotTop + bench.target * slotH;
+    const bridgeY = slotTop + bench.dial * slotH;
+    const tolH = bench.tolerance * slotH;
+
+    // Vertical vernier guide slot
+    ctx.fillStyle = '#0e0a07';
+    ctx.fillRect(BRIDGE_X - 20, slotTop, 40, slotH);
+    ctx.strokeStyle = '#5c4428';
+    ctx.strokeRect(BRIDGE_X - 20, slotTop, 40, slotH);
+
+    // Target fret notch glow
+    ctx.fillStyle = aligned ? 'rgba(240, 207, 143, 0.28)' : 'rgba(220, 74, 54, 0.24)';
+    ctx.fillRect(BRIDGE_X - 18, targetY - tolH, 36, tolH * 2);
+    ctx.strokeStyle = aligned ? '#f0cf8f' : '#e05844';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(BRIDGE_X - 22, targetY);
+    ctx.lineTo(BRIDGE_X + 22, targetY);
+    ctx.stroke();
+
+    // Narrow movable brass bridge piece
+    ctx.fillStyle = aligned ? '#e8c474' : '#9c7846';
+    ctx.fillRect(BRIDGE_X - 26, bridgeY - 5, 52, 10);
+    ctx.strokeStyle = '#24170c';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(BRIDGE_X - 26, bridgeY - 5, 52, 10);
+
+    // Connecting rod to screw-thimble
+    ctx.strokeStyle = '#8b6a3b';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(BRIDGE_X + 26, midY);
+    ctx.lineTo(THIMBLE_X - 38, midY);
+    ctx.stroke();
+
+    // --- Knurled Screw-Thimble ---
+    const thX = THIMBLE_X;
+    const thW = 86;
+    const thH = 44;
+    const thGrad = ctx.createLinearGradient(0, midY - thH / 2, 0, midY + thH / 2);
+    thGrad.addColorStop(0, '#c99f5c');
+    thGrad.addColorStop(0.45, '#f0d494');
+    thGrad.addColorStop(1, '#5d421f');
+    ctx.fillStyle = thGrad;
+    ctx.fillRect(thX - thW / 2, midY - thH / 2, thW, thH);
+    ctx.strokeStyle = '#2d1e0e';
+    ctx.strokeRect(thX - thW / 2, midY - thH / 2, thW, thH);
+
+    // Rotating knurl ridges
+    const ridgeOffset = (bench.thimbleAngle * 5) % 10;
+    ctx.strokeStyle = 'rgba(40, 26, 12, 0.55)';
+    ctx.lineWidth = 1.5;
+    for (let rx = -thW / 2 + 6 + ridgeOffset; rx < thW / 2 - 4; rx += 10) {
+      ctx.beginPath();
+      ctx.moveTo(thX + rx, midY - thH / 2 + 2);
+      ctx.lineTo(thX + rx, midY + thH / 2 - 2);
+      ctx.stroke();
+    }
+
+    // Small vernier label
+    ctx.fillStyle = aligned ? '#f0cf8f' : '#c9b293';
+    ctx.font = '10px "Courier New", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(aligned ? 'BRIDGE LOCKED' : 'DIAL THIMBLE', thX, midY + thH / 2 + 14);
+
+    ctx.restore();
+  }
+
+  function drawMarbles() {
+    for (const m of state.marbles) {
+      const bench = state.benches[m.benchIndex];
+      const cx = m.x;
+      const cy = bench.y + BENCH_HEIGHT * 0.5 + m.yOffset;
+      ctx.save();
+      ctx.globalAlpha = m.alpha;
+
+      const grad = ctx.createRadialGradient(cx - 3, cy - 3, 1, cx, cy, m.radius);
+      grad.addColorStop(0, '#f5ead6');
+      grad.addColorStop(0.5, m.resolved && !m.passed ? '#c44233' : '#9c8e7c');
+      grad.addColorStop(1, '#2a221c');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(cx, cy, m.radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(cx, cy, m.radius, m.rot, m.rot + 1.2);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  function drawEffects() {
+    // Sparks
+    for (const s of state.sparks) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, s.life / s.maxLife);
+      ctx.fillStyle = s.color;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Dust motes
+    for (const d of state.dust) {
+      ctx.fillStyle = `rgba(235, 210, 170, ${d.alpha})`;
+      ctx.beginPath();
+      ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Redline pulse vignette
+    if (state.flashRed > 0 || state.pressure > REDLINE) {
+      const a = Math.max(
+        state.flashRed * 0.4,
+        state.pressure > REDLINE ? 0.14 + Math.sin(state.time * 9) * 0.08 : 0
+      );
+      const vg = ctx.createRadialGradient(W / 2, H / 2, H * 0.25, W / 2, H / 2, W * 0.65);
+      vg.addColorStop(0, 'rgba(0,0,0,0)');
+      vg.addColorStop(1, `rgba(180, 28, 18, ${a})`);
+      ctx.fillStyle = vg;
+      ctx.fillRect(0, 0, W, H);
+    }
+
+    // Subtle dark edge vignette
+    const vig = ctx.createRadialGradient(W / 2, H / 2, H * 0.36, W / 2, H / 2, W * 0.72);
+    vig.addColorStop(0, 'rgba(0,0,0,0)');
+    vig.addColorStop(1, 'rgba(0,0,0,0.58)');
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  function render() {
+    ctx.save();
+    if (state.shake > 0.2) {
+      ctx.translate(
+        (Math.random() - 0.5) * state.shake,
+        (Math.random() - 0.5) * state.shake
+      );
+    }
+
+    drawBackground();
+    drawPressureGauge();
+    drawHudPanels();
+    drawResonatorFunnel();
+    for (const bench of state.benches) {
+      drawBench(bench);
+    }
+    drawMarbles();
+    drawEffects();
+
+    // Footer hint line
+    ctx.fillStyle = 'rgba(200, 178, 145, 0.5)';
+    ctx.font = '11px "Courier New", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(
+      'DRAG OR SCROLL ANY SCREW-THIMBLE TO ALIGN THE NARROW BRIDGE  ·  KEYS: 1-3 / ↑↓ SELECT  ·  ←→ / A-D DIAL  ·  SPACE DAMPEN',
+      W * 0.5,
+      H - 18
+    );
+
+    ctx.restore();
+  }
+
+  // Coordinate mapping for mouse / touch inside letterboxed canvas
+  function getCanvasPos(e) {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = W / rect.width;
+    const scaleY = H / rect.height;
+    return {
+      x: (e.clientX - rect.left) * scaleX,
+      y: (e.clientY - rect.top) * scaleY,
+    };
+  }
+
+  function hitTestBench(x, y) {
+    if (x < BENCH_LEFT || x > BENCH_RIGHT) return -1;
+    for (const bench of state.benches) {
+      if (y >= bench.y && y <= bench.y + BENCH_HEIGHT) {
+        return bench.index;
+      }
+    }
+    return -1;
+  }
+
+  // Input listeners
+  canvas.addEventListener('pointerdown', (e) => {
+    if (state.mode !== 'playing') return;
+    const pos = getCanvasPos(e);
+    const idx = hitTestBench(pos.x, pos.y);
+    if (idx >= 0) {
+      state.selectedBench = idx;
+      state.dragBench = idx;
+      state.dragLastX = pos.x;
+      canvas.setPointerCapture(e.pointerId);
+    }
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (state.mode !== 'playing' || state.dragBench < 0) return;
+    const pos = getCanvasPos(e);
+    const dx = pos.x - state.dragLastX;
+    state.dragLastX = pos.x;
+    adjustBenchDial(state.benches[state.dragBench], dx * 0.0042);
+  });
+
+  canvas.addEventListener('pointerup', (e) => {
+    if (state.dragBench >= 0) {
+      try { canvas.releasePointerCapture(e.pointerId); } catch (_) {}
+      state.dragBench = -1;
+    }
+  });
+
+  canvas.addEventListener('wheel', (e) => {
+    if (state.mode !== 'playing') return;
+    const pos = getCanvasPos(e);
+    const idx = hitTestBench(pos.x, pos.y);
+    const targetIdx = idx >= 0 ? idx : state.selectedBench;
+    state.selectedBench = targetIdx;
+    adjustBenchDial(state.benches[targetIdx], e.deltaY > 0 ? 0.045 : -0.045);
+    e.preventDefault();
+  }, { passive: false });
+
+  window.addEventListener('keydown', (e) => {
+    state.keys[e.code] = true;
+    if (state.mode !== 'playing') return;
+
+    if (e.code === 'Digit1') state.selectedBench = 0;
+    else if (e.code === 'Digit2') state.selectedBench = 1;
+    else if (e.code === 'Digit3') state.selectedBench = 2;
+    else if (e.code === 'ArrowUp' || e.code === 'KeyW') {
+      state.selectedBench = (state.selectedBench + BENCH_COUNT - 1) % BENCH_COUNT;
+    } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+      state.selectedBench = (state.selectedBench + 1) % BENCH_COUNT;
+    } else if (e.code === 'Space') {
+      e.preventDefault();
+      dampenSelectedBench();
+    }
+  });
+
+  window.addEventListener('keyup', (e) => {
+    state.keys[e.code] = false;
+  });
+
+  startBtn.addEventListener('click', () => {
+    AudioEngine.init();
+    resetGame(false);
+  });
+
+  restartBtn.addEventListener('click', () => {
+    AudioEngine.init();
+    resetGame(state.mode === 'won');
+  });
+
+  muteBtn.addEventListener('click', () => {
+    AudioEngine.init();
+    AudioEngine.setMuted(!AudioEngine.muted);
+  });
+
+  // Boot initial scene
+  createDust();
+  createBenches();
+
+  // Single requestAnimationFrame loop
+  let lastTs = 0;
+  function loop(ts) {
+    if (!lastTs) lastTs = ts;
+    const dt = Math.min(0.05, (ts - lastTs) / 1000);
+    lastTs = ts;
+
+    update(dt);
+    render();
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+})();

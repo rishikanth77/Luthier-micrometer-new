@@ -1,0 +1,180 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #080605;
+  color: #e6dac3;
+  font-family: Georgia, "Times New Roman", serif;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#stage {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 50% 20%, #1d140f 0%, #090706 72%);
+}
+
+#gameCanvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  cursor: default;
+  touch-action: none;
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: rgba(8, 6, 5, 0.78);
+  backdrop-filter: blur(2px);
+  z-index: 10;
+}
+
+.overlay.active {
+  display: flex;
+}
+
+.card {
+  max-width: 560px;
+  width: 90%;
+  padding: 36px 40px 34px;
+  background: linear-gradient(180deg, #1b130e 0%, #100b08 100%);
+  border: 1px solid #6b4f2d;
+  box-shadow:
+    0 24px 70px rgba(0, 0, 0, 0.85),
+    inset 0 0 0 1px rgba(212, 169, 98, 0.14);
+  text-align: center;
+}
+
+.eyebrow {
+  font-family: "Courier New", Courier, monospace;
+  font-size: 12px;
+  letter-spacing: 0.24em;
+  color: #b78e52;
+  margin-bottom: 10px;
+}
+
+h1 {
+  font-size: 46px;
+  letter-spacing: 0.18em;
+  font-weight: 400;
+  color: #efe3cb;
+  text-shadow: 0 2px 18px rgba(196, 120, 48, 0.35);
+  margin-bottom: 14px;
+}
+
+h2 {
+  font-size: 32px;
+  letter-spacing: 0.14em;
+  font-weight: 400;
+  color: #e6dac3;
+  margin-bottom: 12px;
+}
+
+.tagline {
+  font-size: 15px;
+  line-height: 1.6;
+  color: #c2b299;
+  margin-bottom: 20px;
+}
+
+.controls-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  margin-bottom: 24px;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(196, 154, 90, 0.2);
+  font-family: "Courier New", Courier, monospace;
+  font-size: 12px;
+  color: #cbb89d;
+}
+
+.controls-grid strong {
+  color: #e8b86b;
+}
+
+.stats-row {
+  display: flex;
+  justify-content: center;
+  gap: 24px;
+  margin-bottom: 24px;
+  font-family: "Courier New", Courier, monospace;
+  font-size: 13px;
+  color: #d6c3a5;
+}
+
+.stats-row div strong {
+  display: block;
+  font-size: 20px;
+  color: #f0d7aa;
+  margin-top: 2px;
+}
+
+.btn-row {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+}
+
+button#startBtn,
+button#restartBtn {
+  appearance: none;
+  padding: 12px 34px;
+  font-family: "Courier New", Courier, monospace;
+  font-size: 14px;
+  letter-spacing: 0.2em;
+  font-weight: 700;
+  color: #140e09;
+  background: linear-gradient(180deg, #e0b46b 0%, #b4833e 100%);
+  border: 1px solid #f0cf8f;
+  cursor: pointer;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.55);
+  transition: transform 0.1s ease, filter 0.15s ease;
+}
+
+button#startBtn:hover,
+button#restartBtn:hover {
+  filter: brightness(1.12);
+}
+
+button#startBtn:active,
+button#restartBtn:active {
+  transform: translateY(1px);
+}
+
+#muteBtn {
+  position: absolute;
+  top: 14px;
+  right: 16px;
+  z-index: 20;
+  padding: 6px 12px;
+  font-family: "Courier New", Courier, monospace;
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  color: #cbb593;
+  background: rgba(18, 13, 10, 0.8);
+  border: 1px solid rgba(196, 154, 90, 0.35);
+  cursor: pointer;
+}
+
+#muteBtn:hover {
+  color: #f0d7aa;
+  border-color: rgba(224, 180, 107, 0.7);
+}
