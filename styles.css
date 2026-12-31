@@ -15,23 +15,91 @@ html, body {
   -webkit-user-select: none;
 }
 
-#stage {
-  position: relative;
+#app {
   width: 100vw;
   height: 100vh;
   display: flex;
+  flex-direction: column;
+  background: radial-gradient(circle at 50% 25%, #1d140f 0%, #090706 75%);
+}
+
+#stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
   align-items: center;
   justify-content: center;
-  background: radial-gradient(circle at 50% 20%, #1d140f 0%, #090706 72%);
+  padding: 8px 12px 4px;
 }
 
 #gameCanvas {
   display: block;
   width: 100%;
   height: 100%;
+  max-width: 100%;
+  max-height: 100%;
   object-fit: contain;
   cursor: default;
   touch-action: none;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.7);
+}
+
+#controlBar {
+  flex: 0 0 46px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 16px;
+  background: #120c09;
+  border-top: 1px solid rgba(196, 154, 90, 0.35);
+  font-family: "Courier New", Courier, monospace;
+  font-size: 11px;
+  color: #cbb89d;
+}
+
+#instructions {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#instructions strong,
+#instructions span {
+  color: #e8b86b;
+}
+
+.bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+#muteBtn,
+#retryBtn {
+  appearance: none;
+  padding: 6px 12px;
+  font-family: "Courier New", Courier, monospace;
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  color: #e6dac3;
+  background: rgba(36, 25, 18, 0.9);
+  border: 1px solid rgba(196, 154, 90, 0.45);
+  cursor: pointer;
+}
+
+#retryBtn {
+  color: #140e09;
+  background: linear-gradient(180deg, #e0b46b 0%, #b4833e 100%);
+  border-color: #f0cf8f;
+  font-weight: 700;
+}
+
+#muteBtn:hover,
+#retryBtn:hover {
+  filter: brightness(1.12);
 }
 
 .overlay {
@@ -50,9 +118,9 @@ html, body {
 }
 
 .card {
-  max-width: 560px;
+  max-width: 520px;
   width: 90%;
-  padding: 36px 40px 34px;
+  padding: 30px 34px;
   background: linear-gradient(180deg, #1b130e 0%, #100b08 100%);
   border: 1px solid #6b4f2d;
   box-shadow:
@@ -63,66 +131,49 @@ html, body {
 
 .eyebrow {
   font-family: "Courier New", Courier, monospace;
-  font-size: 12px;
+  font-size: 11px;
   letter-spacing: 0.24em;
   color: #b78e52;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 
 h1 {
-  font-size: 46px;
+  font-size: 40px;
   letter-spacing: 0.18em;
   font-weight: 400;
   color: #efe3cb;
   text-shadow: 0 2px 18px rgba(196, 120, 48, 0.35);
-  margin-bottom: 14px;
-}
-
-h2 {
-  font-size: 32px;
-  letter-spacing: 0.14em;
-  font-weight: 400;
-  color: #e6dac3;
   margin-bottom: 12px;
 }
 
+h2 {
+  font-size: 28px;
+  letter-spacing: 0.14em;
+  font-weight: 400;
+  color: #e6dac3;
+  margin-bottom: 10px;
+}
+
 .tagline {
-  font-size: 15px;
-  line-height: 1.6;
+  font-size: 14px;
+  line-height: 1.55;
   color: #c2b299;
   margin-bottom: 20px;
-}
-
-.controls-grid {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 12px 14px;
-  margin-bottom: 24px;
-  background: rgba(0, 0, 0, 0.35);
-  border: 1px solid rgba(196, 154, 90, 0.2);
-  font-family: "Courier New", Courier, monospace;
-  font-size: 12px;
-  color: #cbb89d;
-}
-
-.controls-grid strong {
-  color: #e8b86b;
 }
 
 .stats-row {
   display: flex;
   justify-content: center;
   gap: 24px;
-  margin-bottom: 24px;
+  margin-bottom: 20px;
   font-family: "Courier New", Courier, monospace;
-  font-size: 13px;
+  font-size: 12px;
   color: #d6c3a5;
 }
 
 .stats-row div strong {
   display: block;
-  font-size: 20px;
+  font-size: 18px;
   color: #f0d7aa;
   margin-top: 2px;
 }
@@ -136,9 +187,9 @@ h2 {
 button#startBtn,
 button#restartBtn {
   appearance: none;
-  padding: 12px 34px;
+  padding: 11px 30px;
   font-family: "Courier New", Courier, monospace;
-  font-size: 14px;
+  font-size: 13px;
   letter-spacing: 0.2em;
   font-weight: 700;
   color: #140e09;
@@ -146,35 +197,9 @@ button#restartBtn {
   border: 1px solid #f0cf8f;
   cursor: pointer;
   box-shadow: 0 4px 18px rgba(0, 0, 0, 0.55);
-  transition: transform 0.1s ease, filter 0.15s ease;
 }
 
 button#startBtn:hover,
 button#restartBtn:hover {
   filter: brightness(1.12);
-}
-
-button#startBtn:active,
-button#restartBtn:active {
-  transform: translateY(1px);
-}
-
-#muteBtn {
-  position: absolute;
-  top: 14px;
-  right: 16px;
-  z-index: 20;
-  padding: 6px 12px;
-  font-family: "Courier New", Courier, monospace;
-  font-size: 11px;
-  letter-spacing: 0.14em;
-  color: #cbb593;
-  background: rgba(18, 13, 10, 0.8);
-  border: 1px solid rgba(196, 154, 90, 0.35);
-  cursor: pointer;
-}
-
-#muteBtn:hover {
-  color: #f0d7aa;
-  border-color: rgba(224, 180, 107, 0.7);
 }

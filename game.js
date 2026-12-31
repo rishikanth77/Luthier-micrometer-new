@@ -1,9 +1,9 @@
 (() => {
   'use strict';
 
-  // Logical canvas resolution
-  const W = 1280;
-  const H = 720;
+  // Logical canvas resolution (960x540)
+  const W = 960;
+  const H = 540;
 
   const canvas = document.getElementById('gameCanvas');
   const ctx = canvas.getContext('2d');
@@ -16,6 +16,7 @@
   const endStats = document.getElementById('endStats');
   const startBtn = document.getElementById('startBtn');
   const restartBtn = document.getElementById('restartBtn');
+  const retryBtn = document.getElementById('retryBtn');
   const muteBtn = document.getElementById('muteBtn');
 
   // Workshop audio synthesizer (pure Web Audio, unlocked on Start click)
@@ -171,16 +172,16 @@
     },
   };
 
-  // Layout geometry for the 3 acoustic workshop benches
+  // Layout geometry for the 3 acoustic workshop benches (960x540 logical space)
   const BENCH_COUNT = 3;
-  const BENCH_LEFT = 110;
-  const BENCH_RIGHT = 940;
+  const BENCH_LEFT = 46;
+  const BENCH_RIGHT = 726;
   const BENCH_WIDTH = BENCH_RIGHT - BENCH_LEFT;
-  const BENCH_HEIGHT = 118;
-  const BENCH_Y = [242, 396, 550];
-  const BRIDGE_X = 560; // Center of the fret micrometer rig
-  const THIMBLE_X = 760;
-  const FUNNEL_X = 1045;
+  const BENCH_HEIGHT = 96;
+  const BENCH_Y = [180, 294, 408];
+  const BRIDGE_X = 415; // Center of the fret micrometer rig
+  const THIMBLE_X = 590;
+  const FUNNEL_X = 815;
   const REDLINE = 80; // Critical pressure redline threshold
 
   // Game state
@@ -269,7 +270,7 @@
       const shift = Math.random() < 0.5 ? -0.3 : 0.3;
       bench.target = Math.max(0.14, Math.min(0.86, bench.dial + shift));
     }
-    const baseSpeed = 96 + state.shift * 14 + state.tension * 0.35;
+    const baseSpeed = 76 + state.shift * 11 + state.tension * 0.28;
     state.marbles.push({
       benchIndex: idx,
       x: BENCH_LEFT + 28,
@@ -516,18 +517,18 @@
 
   function drawPressureGauge() {
     const cx = W * 0.5;
-    const cy = 114;
-    const r = 74;
+    const cy = 84;
+    const r = 54;
 
     // Outer brass bezel
     ctx.save();
-    const bezel = ctx.createRadialGradient(cx - 18, cy - 22, 10, cx, cy, r + 14);
+    const bezel = ctx.createRadialGradient(cx - 12, cy - 16, 8, cx, cy, r + 10);
     bezel.addColorStop(0, '#e3be78');
     bezel.addColorStop(0.55, '#8c6633');
     bezel.addColorStop(1, '#3b2914');
     ctx.fillStyle = bezel;
     ctx.beginPath();
-    ctx.arc(cx, cy, r + 10, 0, Math.PI * 2);
+    ctx.arc(cx, cy, r + 8, 0, Math.PI * 2);
     ctx.fill();
 
     // Gauge face
@@ -536,34 +537,34 @@
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
     ctx.fill();
 
-    // Redline arc (78%..100%)
+    // Redline arc (80%..100%)
     const startA = Math.PI * 0.78;
     const endA = Math.PI * 2.22;
     const span = endA - startA;
     const redStart = startA + span * (REDLINE / 100);
 
     ctx.strokeStyle = 'rgba(204, 58, 43, 0.85)';
-    ctx.lineWidth = 10;
+    ctx.lineWidth = 8;
     ctx.beginPath();
-    ctx.arc(cx, cy, r - 14, redStart, endA);
+    ctx.arc(cx, cy, r - 11, redStart, endA);
     ctx.stroke();
 
     // Safe brass arc
     ctx.strokeStyle = 'rgba(216, 178, 110, 0.35)';
-    ctx.lineWidth = 5;
+    ctx.lineWidth = 4;
     ctx.beginPath();
-    ctx.arc(cx, cy, r - 14, startA, redStart);
+    ctx.arc(cx, cy, r - 11, startA, redStart);
     ctx.stroke();
 
     // Tick marks
     for (let i = 0; i <= 10; i++) {
       const a = startA + span * (i / 10);
-      const inner = i % 2 === 0 ? r - 24 : r - 18;
+      const inner = i % 2 === 0 ? r - 18 : r - 14;
       ctx.strokeStyle = i >= 8 ? '#e35542' : '#d6c19e';
-      ctx.lineWidth = i % 2 === 0 ? 2 : 1;
+      ctx.lineWidth = i % 2 === 0 ? 1.8 : 1;
       ctx.beginPath();
       ctx.moveTo(cx + Math.cos(a) * inner, cy + Math.sin(a) * inner);
-      ctx.lineTo(cx + Math.cos(a) * (r - 6), cy + Math.sin(a) * (r - 6));
+      ctx.lineTo(cx + Math.cos(a) * (r - 5), cy + Math.sin(a) * (r - 5));
       ctx.stroke();
     }
 
@@ -571,27 +572,27 @@
     const jitter = state.pressure > REDLINE ? (Math.random() - 0.5) * 0.08 : 0;
     const needleA = startA + span * (state.pressure / 100) + jitter;
     ctx.strokeStyle = state.pressure > REDLINE ? '#ff5540' : '#f0d8a8';
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 2.5;
     ctx.beginPath();
-    ctx.moveTo(cx - Math.cos(needleA) * 12, cy - Math.sin(needleA) * 12);
-    ctx.lineTo(cx + Math.cos(needleA) * (r - 12), cy + Math.sin(needleA) * (r - 12));
+    ctx.moveTo(cx - Math.cos(needleA) * 10, cy - Math.sin(needleA) * 10);
+    ctx.lineTo(cx + Math.cos(needleA) * (r - 10), cy + Math.sin(needleA) * (r - 10));
     ctx.stroke();
 
     // Center rivet
     ctx.fillStyle = '#c99f5c';
     ctx.beginPath();
-    ctx.arc(cx, cy, 7, 0, Math.PI * 2);
+    ctx.arc(cx, cy, 5.5, 0, Math.PI * 2);
     ctx.fill();
 
     // Digital readout
     ctx.fillStyle = state.pressure > REDLINE ? '#ff6b57' : '#e6dac3';
-    ctx.font = 'bold 14px "Courier New", monospace';
+    ctx.font = 'bold 11px "Courier New", monospace';
     ctx.textAlign = 'center';
-    ctx.fillText(`PRESSURE ${Math.round(state.pressure)}%`, cx, cy + 40);
+    ctx.fillText(`PRESSURE ${Math.round(state.pressure)}%`, cx, cy + 30);
 
     ctx.fillStyle = '#b49262';
-    ctx.font = '11px "Courier New", monospace';
-    ctx.fillText('CRITICAL REDLINE', cx, cy + r + 24);
+    ctx.font = '9px "Courier New", monospace';
+    ctx.fillText('CRITICAL REDLINE', cx, cy + r + 18);
     ctx.restore();
   }
 
@@ -601,48 +602,48 @@
     ctx.fillStyle = 'rgba(20, 14, 10, 0.8)';
     ctx.strokeStyle = 'rgba(196, 154, 90, 0.32)';
     ctx.lineWidth = 1;
-    ctx.fillRect(110, 56, 290, 106);
-    ctx.strokeRect(110, 56, 290, 106);
+    ctx.fillRect(46, 36, 310, 86);
+    ctx.strokeRect(46, 36, 310, 86);
 
     ctx.fillStyle = '#b78e52';
-    ctx.font = '12px "Courier New", monospace';
+    ctx.font = '11px "Courier New", monospace';
     ctx.textAlign = 'left';
-    ctx.fillText(`SHIFT 0${state.shift} · MARBLES CALIBRATED`, 130, 84);
+    ctx.fillText(`SHIFT 0${state.shift} · MARBLES CALIBRATED`, 62, 58);
 
     ctx.fillStyle = '#f0dec0';
-    ctx.font = 'bold 34px Georgia, serif';
-    ctx.fillText(`${state.calibrated} / ${state.quota}`, 130, 126);
+    ctx.font = 'bold 28px Georgia, serif';
+    ctx.fillText(`${state.calibrated} / ${state.quota}`, 62, 92);
 
     ctx.fillStyle = '#9c876a';
-    ctx.font = '11px "Courier New", monospace';
-    ctx.fillText(`MISSED: ${state.missed}   SPACE: DAMPEN BENCH`, 130, 148);
+    ctx.font = '10px "Courier New", monospace';
+    ctx.fillText(`MISSED: ${state.missed}   SPACE: DAMPEN BENCH`, 62, 111);
 
     // Right panel: Dissonant String Tension
     ctx.fillStyle = 'rgba(20, 14, 10, 0.8)';
     ctx.strokeStyle = state.tension > 70 ? 'rgba(217, 69, 52, 0.65)' : 'rgba(196, 154, 90, 0.32)';
-    ctx.fillRect(880, 56, 290, 106);
-    ctx.strokeRect(880, 56, 290, 106);
+    ctx.fillRect(604, 36, 310, 86);
+    ctx.strokeRect(604, 36, 310, 86);
 
     ctx.fillStyle = state.tension > 70 ? '#e36350' : '#b78e52';
-    ctx.font = '12px "Courier New", monospace';
-    ctx.fillText('DISSONANT STRING TENSION', 900, 84);
+    ctx.font = '11px "Courier New", monospace';
+    ctx.fillText('DISSONANT STRING TENSION', 620, 58);
 
     // Bar
     ctx.fillStyle = '#241812';
-    ctx.fillRect(900, 102, 250, 22);
-    const fillW = (state.tension / 100) * 250;
-    const barGrad = ctx.createLinearGradient(900, 0, 1150, 0);
+    ctx.fillRect(620, 72, 278, 18);
+    const fillW = (state.tension / 100) * 278;
+    const barGrad = ctx.createLinearGradient(620, 0, 898, 0);
     barGrad.addColorStop(0, '#c49a5a');
     barGrad.addColorStop(0.65, '#d96e34');
     barGrad.addColorStop(1, '#cf3223');
     ctx.fillStyle = barGrad;
-    ctx.fillRect(900, 102, fillW, 22);
+    ctx.fillRect(620, 72, fillW, 18);
     ctx.strokeStyle = 'rgba(230, 218, 195, 0.25)';
-    ctx.strokeRect(900, 102, 250, 22);
+    ctx.strokeRect(620, 72, 278, 18);
 
     ctx.fillStyle = '#cbb593';
-    ctx.font = '11px "Courier New", monospace';
-    ctx.fillText(`${Math.round(state.tension)}% — ROUTE ${state.tension > 75 ? 'NEARLY BLOCKED' : 'OPEN'}`, 900, 146);
+    ctx.font = '10px "Courier New", monospace';
+    ctx.fillText(`${Math.round(state.tension)}% — ROUTE ${state.tension > 75 ? 'NEARLY BLOCKED' : 'OPEN'}`, 620, 109);
     ctx.restore();
   }
 
@@ -653,26 +654,26 @@
     ctx.fillStyle = '#18110c';
     ctx.strokeStyle = '#73532d';
     ctx.lineWidth = 2;
-    ctx.fillRect(fx - 26, 232, 110, 446);
-    ctx.strokeRect(fx - 26, 232, 110, 446);
+    ctx.fillRect(fx - 20, 180, 118, 324);
+    ctx.strokeRect(fx - 20, 180, 118, 324);
 
     ctx.fillStyle = '#b78e52';
-    ctx.font = '11px "Courier New", monospace';
+    ctx.font = '10px "Courier New", monospace';
     ctx.textAlign = 'center';
-    ctx.fillText('RESONATOR', fx + 29, 258);
-    ctx.fillText('ROUTE', fx + 29, 272);
+    ctx.fillText('RESONATOR', fx + 39, 200);
+    ctx.fillText('ROUTE', fx + 39, 212);
 
     // Dissonant tension strings crossing and blocking the route as tension climbs
-    const blockCount = Math.floor((state.tension / 100) * 14);
-    for (let i = 0; i < 14; i++) {
-      const sy = 294 + i * 26;
+    const blockCount = Math.floor((state.tension / 100) * 12);
+    for (let i = 0; i < 12; i++) {
+      const sy = 232 + i * 22;
       const active = i < blockCount;
-      const vib = active ? Math.sin(state.time * (28 + i * 3)) * 2.5 : 0;
+      const vib = active ? Math.sin(state.time * (28 + i * 3)) * 2.2 : 0;
       ctx.strokeStyle = active ? 'rgba(220, 62, 46, 0.92)' : 'rgba(180, 140, 86, 0.14)';
-      ctx.lineWidth = active ? 2.4 : 1;
+      ctx.lineWidth = active ? 2.2 : 1;
       ctx.beginPath();
-      ctx.moveTo(fx - 24, sy);
-      ctx.quadraticCurveTo(fx + 29, sy + vib, fx + 82, sy);
+      ctx.moveTo(fx - 18, sy);
+      ctx.quadraticCurveTo(fx + 39, sy + vib, fx + 96, sy);
       ctx.stroke();
     }
 
@@ -680,7 +681,7 @@
     if (state.tension > 65) {
       const glow = (state.tension - 65) / 35;
       ctx.fillStyle = `rgba(204, 48, 34, ${glow * 0.16})`;
-      ctx.fillRect(fx - 26, 232, 110, 446);
+      ctx.fillRect(fx - 20, 180, 118, 324);
     }
     ctx.restore();
   }
@@ -905,20 +906,16 @@
     drawMarbles();
     drawEffects();
 
-    // Footer hint line
-    ctx.fillStyle = 'rgba(200, 178, 145, 0.5)';
-    ctx.font = '11px "Courier New", monospace';
+    // Subtle footer inside canvas
+    ctx.fillStyle = 'rgba(200, 178, 145, 0.42)';
+    ctx.font = '10px "Courier New", monospace';
     ctx.textAlign = 'center';
-    ctx.fillText(
-      'DRAG OR SCROLL ANY SCREW-THIMBLE TO ALIGN THE NARROW BRIDGE  ·  KEYS: 1-3 / ↑↓ SELECT  ·  ←→ / A-D DIAL  ·  SPACE DAMPEN',
-      W * 0.5,
-      H - 18
-    );
+    ctx.fillText('960 × 540 LOGICAL WORKBENCH · ALIGN NARROW BRIDGES BEFORE REDLINE', W * 0.5, H - 12);
 
     ctx.restore();
   }
 
-  // Coordinate mapping for mouse / touch inside letterboxed canvas
+  // Map pointer coordinates through canvas bounding rectangle
   function getCanvasPos(e) {
     const rect = canvas.getBoundingClientRect();
     const scaleX = W / rect.width;
@@ -928,6 +925,12 @@
       y: (e.clientY - rect.top) * scaleY,
     };
   }
+
+  // Expose coordinate mapper helper for corner/size verification
+  window.FRETWARD_MAP_POINTER = (clientX, clientY, rect) => ({
+    x: (clientX - rect.left) * (W / rect.width),
+    y: (clientY - rect.top) * (H / rect.height),
+  });
 
   function hitTestBench(x, y) {
     if (x < BENCH_LEFT || x > BENCH_RIGHT) return -1;
@@ -1006,6 +1009,11 @@
   restartBtn.addEventListener('click', () => {
     AudioEngine.init();
     resetGame(state.mode === 'won');
+  });
+
+  retryBtn.addEventListener('click', () => {
+    AudioEngine.init();
+    resetGame(false);
   });
 
   muteBtn.addEventListener('click', () => {
