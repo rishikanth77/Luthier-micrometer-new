@@ -228,20 +228,59 @@
 
   function createBenches() {
     const labels = ['BENCH I · TREBLE', 'BENCH II · TENOR', 'BENCH III · BASS'];
-    state.benches = Array.from({ length: BENCH_COUNT }, (_, i) => ({
-      index: i,
-      label: labels[i],
-      y: BENCH_Y[i],
-      dial: 0.5,              // 0..1 controlled by screw-thimble
-      target: 0.22 + Math.random() * 0.56, // 0..1 target fret notch
-      tolerance: 0.105,       // narrow bridge alignment window
-      driftDir: Math.random() < 0.5 ? -1 : 1,
-      driftSpeed: 0.02 + i * 0.005,
-      stringVib: 0.2,
-      dampenCooldown: 0,
-      statusFlash: 0,         // >0 green ok, <0 red miss
-      thimbleAngle: 0,
-    }));
+    const defaultDials = [0.25, 0.5, 0.5];
+    const defaultTargets = [0.72, 0.32, 0.68];
+    state.benches = Array.from({ length: BENCH_COUNT }, (_, i) => {
+      const y = BENCH_Y[i];
+      const midY = y + BENCH_HEIGHT * 0.5;
+      return {
+        index: i,
+        label: labels[i],
+        y,
+        dial: defaultDials[i],              // 0..1 controlled by screw-thimble
+        target: defaultTargets[i],          // 0..1 target fret notch
+        tolerance: 0.105,                   // narrow bridge alignment window
+        driftDir: i % 2 === 0 ? 1 : -1,
+        driftSpeed: 0.02 + i * 0.005,
+        stringVib: 0.2,
+        dampenCooldown: 0,
+        statusFlash: 0,                     // >0 green ok, <0 red miss
+        thimbleAngle: 0,
+        completed: false,
+        // Formal interactive part definitions: position, shape, state, resetValue
+        parts: {
+          bridge: {
+            position: { x: BRIDGE_X, y: midY },
+            shape: { type: 'rect', w: 52, h: 10 },
+            state: i === 0 ? 'selected' : 'idle',
+            resetValue: defaultTargets[i],
+          },
+          thimble: {
+            position: { x: THIMBLE_X, y: midY },
+            shape: { type: 'rect', w: 86, h: 44 },
+            state: i === 0 ? 'selected' : 'idle',
+            resetValue: defaultDials[i],
+          },
+          dampenPin: {
+            position: { x: BENCH_RIGHT - 42, y: y + 14 },
+            shape: { type: 'circle', r: 9 },
+            state: 'idle',
+            resetValue: 0,
+          },
+        },
+      };
+    });
+  }
+
+  function syncPartStates() {
+    for (const bench of state.benches) {
+      const isSelected = bench.index === state.selectedBench;
+      const isDone = bench.completed || isBenchAligned(bench);
+      const nextState = isDone ? 'completed' : (isSelected ? 'selected' : 'idle');
+      bench.parts.bridge.state = nextState;
+      bench.parts.thimble.state = nextState;
+      bench.parts.dampenPin.state = bench.dampenCooldown > 0 ? 'completed' : (isSelected ? 'selected' : 'idle');
+    }
   }
 
   function resetGame(nextShift = false, startPractice = true) {
@@ -266,11 +305,12 @@
     createBenches();
     if (state.isPractice) {
       // Calm guided starter setup: clear target offset on Bench I
-      state.benches[0].dial = 0.25;
-      state.benches[0].target = 0.72;
+      state.benches[0].dial = state.benches[0].parts.thimble.resetValue;
+      state.benches[0].target = state.benches[0].parts.bridge.resetValue;
       state.benches[0].tolerance = 0.13;
       state.benches[0].driftSpeed = 0;
     }
+    syncPartStates();
     spawnMarble(0);
     titleOverlay.classList.remove('active');
     endOverlay.classList.remove('active');
@@ -523,6 +563,7 @@
     }
 
     AudioEngine.updateDrone(state.tension, state.pressure, true);
+    syncPartStates();
 
     // Win / Loss checks (hazards inactive during practice)
     if (!state.isPractice) {
@@ -835,11 +876,14 @@
     ctx.lineTo(BRIDGE_X + 22, targetY);
     ctx.stroke();
 
-    // Narrow movable brass bridge piece
-    ctx.fillStyle = aligned ? '#e8c474' : '#9c7846';
+    // Narrow movable brass bridge piece — distinct idle, selected, completed visuals
+    const bridgeState = bench.parts.bridge.state;
+    ctx.fillStyle = bridgeState === 'completed'
+      ? '#6fb87e'
+      : (bridgeState === 'selected' ? '#f0cf8f' : '#8c6d42');
     ctx.fillRect(BRIDGE_X - 26, bridgeY - 5, 52, 10);
-    ctx.strokeStyle = '#24170c';
-    ctx.lineWidth = 1;
+    ctx.strokeStyle = bridgeState === 'selected' ? '#fff0c4' : '#24170c';
+    ctx.lineWidth = bridgeState === 'selected' ? 1.6 : 1;
     ctx.strokeRect(BRIDGE_X - 26, bridgeY - 5, 52, 10);
 
     // Connecting rod to screw-thimble
@@ -850,17 +894,29 @@
     ctx.lineTo(THIMBLE_X - 38, midY);
     ctx.stroke();
 
-    // --- Knurled Screw-Thimble ---
+    // --- Knurled Screw-Thimble — distinct idle, selected, completed visuals ---
+    const thState = bench.parts.thimble.state;
     const thX = THIMBLE_X;
     const thW = 86;
     const thH = 44;
     const thGrad = ctx.createLinearGradient(0, midY - thH / 2, 0, midY + thH / 2);
-    thGrad.addColorStop(0, '#c99f5c');
-    thGrad.addColorStop(0.45, '#f0d494');
-    thGrad.addColorStop(1, '#5d421f');
+    if (thState === 'completed') {
+      thGrad.addColorStop(0, '#5a9e6a');
+      thGrad.addColorStop(0.45, '#9ee0ab');
+      thGrad.addColorStop(1, '#2b5734');
+    } else if (thState === 'selected') {
+      thGrad.addColorStop(0, '#d8aa5b');
+      thGrad.addColorStop(0.45, '#fff0c4');
+      thGrad.addColorStop(1, '#755323');
+    } else {
+      thGrad.addColorStop(0, '#9c7d4d');
+      thGrad.addColorStop(0.45, '#cbb07f');
+      thGrad.addColorStop(1, '#4a361d');
+    }
     ctx.fillStyle = thGrad;
     ctx.fillRect(thX - thW / 2, midY - thH / 2, thW, thH);
-    ctx.strokeStyle = '#2d1e0e';
+    ctx.strokeStyle = thState === 'selected' ? '#fff0c4' : '#2d1e0e';
+    ctx.lineWidth = thState === 'selected' ? 1.8 : 1;
     ctx.strokeRect(thX - thW / 2, midY - thH / 2, thW, thH);
 
     // Rotating knurl ridges
