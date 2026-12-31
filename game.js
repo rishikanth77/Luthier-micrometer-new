@@ -546,13 +546,10 @@
             state.hintDismissed = true;
             state.practiceCleared += 1;
             if (state.practiceCleared >= state.practiceQuota) {
-              // Transition smoothly from calm starter stage to live Shift 01
-              state.isPractice = false;
-              state.pressure = 22;
-              state.tension = 14;
-              state.benches[0].tolerance = 0.105;
-              state.benches[0].driftSpeed = 0.02;
-              state.spawnTimer = 1.4;
+              triggerEnd(
+                true,
+                `Guided starter stage complete: ${state.practiceCleared} / ${state.practiceQuota} calm marbles calibrated across the narrow bridge.`
+              );
             } else {
               bench.target = bench.target > 0.5 ? 0.26 : 0.74;
             }
@@ -1171,6 +1168,11 @@
 
   window.addEventListener('keydown', (e) => {
     state.keys[e.code] = true;
+    if (!e.repeat && e.code === 'KeyR' && state.mode !== 'title') {
+      AudioEngine.init();
+      resetGame(false, true);
+      return;
+    }
     if (state.mode !== 'playing') return;
 
     if (e.code === 'Digit1') state.selectedBench = 0;
