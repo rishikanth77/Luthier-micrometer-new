@@ -215,7 +215,7 @@
       marbleSpeed: 98,
       spawnInterval: 1.9,
       driftSpeed: 0.028,
-      pressureCreep: 3.3,
+      pressureCreep: 4.2,
       tensionCreep: 2.5,
       startPressure: 24,
       startTension: 16,
