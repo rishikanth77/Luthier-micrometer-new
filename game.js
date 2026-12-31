@@ -184,6 +184,16 @@
   const FUNNEL_X = 815;
   const REDLINE = 80; // Critical pressure redline threshold
   const THIMBLE_TICK = 0.05; // One discrete micrometer thimble tick per input
+  const MARBLE_RADIUS = 10;
+  const MARBLE_DIAMETER = MARBLE_RADIUS * 2; // 20px test marble diameter
+
+  // Compute narrow bridge rail clearance compared against the test marble diameter.
+  // Guarantees clearance >= MARBLE_DIAMETER iff |dial - target| <= tolerance.
+  function getRailClearance(bench) {
+    const error = Math.abs(bench.dial - bench.target);
+    const ratio = error / bench.tolerance; // <= 1.0 when aligned
+    return +(MARBLE_DIAMETER + (1 - ratio) * 8).toFixed(1);
+  }
 
   // Game state
   const state = {
@@ -491,12 +501,15 @@
         ? 0.08
         : 0.25 + (state.tension / 100) * 1.35 + (isBenchAligned(bench) ? 0 : 0.35);
       bench.stringVib += (targetVib - bench.stringVib) * Math.min(1, dt * 4);
+      // Level 1 mechanic inside update(): compare rail clearance with marble diameter
+      bench.railClearance = getRailClearance(bench);
+      bench.clearanceOk = bench.railClearance >= MARBLE_DIAMETER;
     }
 
-    // Spawn rolling marbles
+    // Spawn test marble only when comparing rail clearance against marble diameter
     state.spawnTimer -= dt;
     if (state.isPractice) {
-      if (state.marbles.length === 0 && state.spawnTimer <= 0) {
+      if (state.marbles.length === 0 && state.spawnTimer <= 0 && state.benches[0].clearanceOk) {
         spawnMarble(0);
         state.spawnTimer = 1.6;
       }
@@ -512,8 +525,9 @@
       m.x += m.speed * dt;
       m.rot += (m.speed * dt) / m.radius;
 
-      // Evaluate crossing at the narrow micrometer bridge
-      if (!m.resolved && m.x >= BRIDGE_X) {
+      // Evaluate crossing using sprite bounds (marble edge vs bridge edge) with double-credit guard
+      const bridgeHalfW = bench.parts.bridge.shape.w / 2;
+      if (!m.resolved && (m.x + m.radius) >= (BRIDGE_X - bridgeHalfW)) {
         m.resolved = true;
         if (isBenchAligned(bench)) {
           m.passed = true;
@@ -937,11 +951,17 @@
       ctx.stroke();
     }
 
-    // Small vernier label
-    ctx.fillStyle = aligned ? '#f0cf8f' : '#c9b293';
+    // Small vernier label + live rail clearance vs marble diameter comparison
+    const clearance = bench.railClearance !== undefined ? bench.railClearance : getRailClearance(bench);
+    const clearOk = clearance >= MARBLE_DIAMETER;
+    ctx.fillStyle = clearOk ? '#9ee0ab' : '#f0cf8f';
     ctx.font = '10px "Courier New", monospace';
     ctx.textAlign = 'center';
-    ctx.fillText(aligned ? 'BRIDGE LOCKED' : 'DIAL THIMBLE', thX, midY + thH / 2 + 14);
+    ctx.fillText(
+      `GAP ${clearance.toFixed(1)} / Ø${MARBLE_DIAMETER} ${clearOk ? 'OK' : 'TOO NARROW'}`,
+      thX,
+      midY + thH / 2 + 14
+    );
 
     // Dim inactive benches slightly during guided starter stage for strong contrast
     if (state.isPractice && bench.index > 0) {
