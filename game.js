@@ -187,6 +187,10 @@
   // Game state
   const state = {
     mode: 'title', // 'title' | 'playing' | 'won' | 'lost'
+    isPractice: true,   // Guided starter stage: calm benches, later hazards inactive
+    practiceCleared: 0,
+    practiceQuota: 2,
+    hintDismissed: false,
     time: 0,
     pressure: 22,       // 0..100, exceeds 100 -> rupture
     tension: 14,        // 0..100, reaches 100 -> dissonant strings block route
@@ -240,11 +244,14 @@
     }));
   }
 
-  function resetGame(nextShift = false) {
+  function resetGame(nextShift = false, startPractice = true) {
     state.mode = 'playing';
+    state.isPractice = !nextShift && startPractice;
+    state.practiceCleared = 0;
+    state.hintDismissed = false;
     state.time = 0;
-    state.pressure = 22;
-    state.tension = 14;
+    state.pressure = state.isPractice ? 12 : 22;
+    state.tension = state.isPractice ? 8 : 14;
     state.calibrated = 0;
     state.missed = 0;
     state.shift = nextShift ? state.shift + 1 : 1;
@@ -252,30 +259,41 @@
     state.selectedBench = 0;
     state.shake = 0;
     state.flashRed = 0;
-    state.spawnTimer = 0.8;
+    state.spawnTimer = 1.2;
     state.dragBench = -1;
     state.marbles = [];
     state.sparks = [];
     createBenches();
+    if (state.isPractice) {
+      // Calm guided starter setup: clear target offset on Bench I
+      state.benches[0].dial = 0.25;
+      state.benches[0].target = 0.72;
+      state.benches[0].tolerance = 0.13;
+      state.benches[0].driftSpeed = 0;
+    }
     spawnMarble(0);
     titleOverlay.classList.remove('active');
     endOverlay.classList.remove('active');
   }
 
   function spawnMarble(forcedBench = -1) {
-    const idx = forcedBench >= 0 ? forcedBench : Math.floor(Math.random() * BENCH_COUNT);
+    const idx = state.isPractice
+      ? 0
+      : (forcedBench >= 0 ? forcedBench : Math.floor(Math.random() * BENCH_COUNT));
     const bench = state.benches[idx];
     // Ensure target is visibly offset from current dial so the player must calibrate
-    if (Math.abs(bench.target - bench.dial) < 0.16) {
+    if (!state.isPractice && Math.abs(bench.target - bench.dial) < 0.16) {
       const shift = Math.random() < 0.5 ? -0.3 : 0.3;
       bench.target = Math.max(0.14, Math.min(0.86, bench.dial + shift));
     }
-    const baseSpeed = 76 + state.shift * 11 + state.tension * 0.28;
+    const baseSpeed = state.isPractice
+      ? 52
+      : 76 + state.shift * 11 + state.tension * 0.28;
     state.marbles.push({
       benchIndex: idx,
       x: BENCH_LEFT + 28,
       yOffset: 0,
-      speed: baseSpeed + Math.random() * 18,
+      speed: state.isPractice ? baseSpeed : baseSpeed + Math.random() * 18,
       radius: 10,
       resolved: false,
       passed: false,
@@ -399,32 +417,43 @@
       adjustBenchDial(activeBench, dialRate * dt);
     }
 
-    // Passive pressure & dissonant string tension creep
-    const alignedCount = state.benches.filter(isBenchAligned).length;
-    const pressureCreep = 2.6 + state.shift * 0.45 - alignedCount * 0.55;
-    const tensionCreep = 1.9 + state.shift * 0.4 + (state.pressure > REDLINE ? 2.4 : 0) - alignedCount * 0.4;
+    // Passive pressure & dissonant string tension creep (inactive during guided practice)
+    if (!state.isPractice) {
+      const alignedCount = state.benches.filter(isBenchAligned).length;
+      const pressureCreep = 2.6 + state.shift * 0.45 - alignedCount * 0.55;
+      const tensionCreep = 1.9 + state.shift * 0.4 + (state.pressure > REDLINE ? 2.4 : 0) - alignedCount * 0.4;
 
-    state.pressure = Math.max(0, Math.min(100, state.pressure + pressureCreep * dt));
-    state.tension = Math.max(0, Math.min(100, state.tension + tensionCreep * dt));
+      state.pressure = Math.max(0, Math.min(100, state.pressure + pressureCreep * dt));
+      state.tension = Math.max(0, Math.min(100, state.tension + tensionCreep * dt));
+    }
 
     // Bench fret drift & vibration
     for (const bench of state.benches) {
-      bench.target += bench.driftDir * bench.driftSpeed * (1 + state.shift * 0.12) * dt;
-      if (bench.target < 0.14 || bench.target > 0.86) {
-        bench.driftDir *= -1;
-        bench.target = Math.max(0.14, Math.min(0.86, bench.target));
+      if (!state.isPractice) {
+        bench.target += bench.driftDir * bench.driftSpeed * (1 + state.shift * 0.12) * dt;
+        if (bench.target < 0.14 || bench.target > 0.86) {
+          bench.driftDir *= -1;
+          bench.target = Math.max(0.14, Math.min(0.86, bench.target));
+        }
       }
       bench.dampenCooldown = Math.max(0, bench.dampenCooldown - dt);
       if (bench.statusFlash > 0) bench.statusFlash = Math.max(0, bench.statusFlash - dt * 1.8);
       if (bench.statusFlash < 0) bench.statusFlash = Math.min(0, bench.statusFlash + dt * 1.8);
 
-      const targetVib = 0.25 + (state.tension / 100) * 1.35 + (isBenchAligned(bench) ? 0 : 0.35);
+      const targetVib = state.isPractice
+        ? 0.08
+        : 0.25 + (state.tension / 100) * 1.35 + (isBenchAligned(bench) ? 0 : 0.35);
       bench.stringVib += (targetVib - bench.stringVib) * Math.min(1, dt * 4);
     }
 
     // Spawn rolling marbles
     state.spawnTimer -= dt;
-    if (state.spawnTimer <= 0 && state.marbles.length < 5) {
+    if (state.isPractice) {
+      if (state.marbles.length === 0 && state.spawnTimer <= 0) {
+        spawnMarble(0);
+        state.spawnTimer = 1.6;
+      }
+    } else if (state.spawnTimer <= 0 && state.marbles.length < 5) {
       spawnMarble();
       state.spawnTimer = Math.max(1.45, 3.05 - state.shift * 0.25 - state.tension * 0.008);
     }
@@ -441,25 +470,45 @@
         m.resolved = true;
         if (isBenchAligned(bench)) {
           m.passed = true;
-          state.calibrated += 1;
-          state.pressure = Math.max(0, state.pressure - 9.5);
-          state.tension = Math.max(0, state.tension - 8.5);
           bench.statusFlash = 1.0;
-          // Shift next target fret slightly
-          bench.target = Math.max(0.14, Math.min(0.86, bench.target + (Math.random() < 0.5 ? -0.22 : 0.22)));
           emitSparks(BRIDGE_X, bench.y + BENCH_HEIGHT * 0.5, '#f0cf8f', 14);
           AudioEngine.playPassChime(m.benchIndex);
+
+          if (state.isPractice) {
+            state.hintDismissed = true;
+            state.practiceCleared += 1;
+            if (state.practiceCleared >= state.practiceQuota) {
+              // Transition smoothly from calm starter stage to live Shift 01
+              state.isPractice = false;
+              state.pressure = 22;
+              state.tension = 14;
+              state.benches[0].tolerance = 0.105;
+              state.benches[0].driftSpeed = 0.02;
+              state.spawnTimer = 1.4;
+            } else {
+              bench.target = bench.target > 0.5 ? 0.26 : 0.74;
+            }
+          } else {
+            state.calibrated += 1;
+            state.pressure = Math.max(0, state.pressure - 9.5);
+            state.tension = Math.max(0, state.tension - 8.5);
+            // Shift next target fret slightly
+            bench.target = Math.max(0.14, Math.min(0.86, bench.target + (Math.random() < 0.5 ? -0.22 : 0.22)));
+          }
         } else {
           m.passed = false;
-          state.missed += 1;
-          state.pressure = Math.min(100, state.pressure + 14);
-          state.tension = Math.min(100, state.tension + 13);
-          state.shake = 10;
-          state.flashRed = 0.45;
           bench.statusFlash = -1.0;
-          bench.stringVib = 2.4;
           emitSparks(BRIDGE_X, bench.y + BENCH_HEIGHT * 0.5, '#d94534', 18);
           AudioEngine.playDissonantScrape();
+
+          if (!state.isPractice) {
+            state.missed += 1;
+            state.pressure = Math.min(100, state.pressure + 14);
+            state.tension = Math.min(100, state.tension + 13);
+            state.shake = 10;
+            state.flashRed = 0.45;
+            bench.stringVib = 2.4;
+          }
         }
       }
 
@@ -475,13 +524,15 @@
 
     AudioEngine.updateDrone(state.tension, state.pressure, true);
 
-    // Win / Loss checks
-    if (state.pressure >= 100) {
-      triggerEnd(false, 'The central pressure gauge blew past its critical redline.');
-    } else if (state.tension >= 100) {
-      triggerEnd(false, 'Dissonant string tension snapped across the funnel and blocked the route.');
-    } else if (state.calibrated >= state.quota) {
-      triggerEnd(true, `All ${state.quota} marbles calibrated across the benches before rupture.`);
+    // Win / Loss checks (hazards inactive during practice)
+    if (!state.isPractice) {
+      if (state.pressure >= 100) {
+        triggerEnd(false, 'The central pressure gauge blew past its critical redline.');
+      } else if (state.tension >= 100) {
+        triggerEnd(false, 'Dissonant string tension snapped across the funnel and blocked the route.');
+      } else if (state.calibrated >= state.quota) {
+        triggerEnd(true, `All ${state.quota} marbles calibrated across the benches before rupture.`);
+      }
     }
   }
 
@@ -585,14 +636,14 @@
     ctx.fill();
 
     // Digital readout
-    ctx.fillStyle = state.pressure > REDLINE ? '#ff6b57' : '#e6dac3';
+    ctx.fillStyle = state.isPractice ? '#9c8a72' : (state.pressure > REDLINE ? '#ff6b57' : '#e6dac3');
     ctx.font = 'bold 11px "Courier New", monospace';
     ctx.textAlign = 'center';
-    ctx.fillText(`PRESSURE ${Math.round(state.pressure)}%`, cx, cy + 30);
+    ctx.fillText(state.isPractice ? 'HAZARD INACTIVE' : `PRESSURE ${Math.round(state.pressure)}%`, cx, cy + 30);
 
     ctx.fillStyle = '#b49262';
     ctx.font = '9px "Courier New", monospace';
-    ctx.fillText('CRITICAL REDLINE', cx, cy + r + 18);
+    ctx.fillText(state.isPractice ? 'PRACTICE MODE' : 'CRITICAL REDLINE', cx, cy + r + 18);
     ctx.restore();
   }
 
@@ -608,15 +659,27 @@
     ctx.fillStyle = '#b78e52';
     ctx.font = '11px "Courier New", monospace';
     ctx.textAlign = 'left';
-    ctx.fillText(`SHIFT 0${state.shift} · MARBLES CALIBRATED`, 62, 58);
+    ctx.fillText(
+      state.isPractice ? 'GUIDED STARTER · LUTHIER MICROMETER' : `SHIFT 0${state.shift} · MARBLES CALIBRATED`,
+      62,
+      58
+    );
 
     ctx.fillStyle = '#f0dec0';
     ctx.font = 'bold 28px Georgia, serif';
-    ctx.fillText(`${state.calibrated} / ${state.quota}`, 62, 92);
+    ctx.fillText(
+      state.isPractice ? `${state.practiceCleared} / ${state.practiceQuota}` : `${state.calibrated} / ${state.quota}`,
+      62,
+      92
+    );
 
     ctx.fillStyle = '#9c876a';
     ctx.font = '10px "Courier New", monospace';
-    ctx.fillText(`MISSED: ${state.missed}   SPACE: DAMPEN BENCH`, 62, 111);
+    ctx.fillText(
+      state.isPractice ? 'CALM BENCH PRACTICE · HAZARDS OFF' : `MISSED: ${state.missed}   SPACE: DAMPEN BENCH`,
+      62,
+      111
+    );
 
     // Right panel: Dissonant String Tension
     ctx.fillStyle = 'rgba(20, 14, 10, 0.8)';
@@ -816,6 +879,27 @@
     ctx.font = '10px "Courier New", monospace';
     ctx.textAlign = 'center';
     ctx.fillText(aligned ? 'BRIDGE LOCKED' : 'DIAL THIMBLE', thX, midY + thH / 2 + 14);
+
+    // Dim inactive benches slightly during guided starter stage for strong contrast
+    if (state.isPractice && bench.index > 0) {
+      ctx.fillStyle = 'rgba(8, 6, 5, 0.62)';
+      ctx.fillRect(BENCH_LEFT, y, BENCH_WIDTH, BENCH_HEIGHT);
+      ctx.fillStyle = 'rgba(196, 174, 140, 0.5)';
+      ctx.font = '10px "Courier New", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('INACTIVE DURING PRACTICE', BENCH_LEFT + BENCH_WIDTH * 0.5, midY + 4);
+    }
+
+    // Short first-interaction hint on Bench I (removed immediately after first success)
+    if (state.isPractice && !state.hintDismissed && bench.index === 0) {
+      const pulse = Math.sin(state.time * 5) * 3;
+      const hx = thX;
+      const hy = y - 16 + pulse;
+      ctx.fillStyle = '#e8c474';
+      ctx.font = 'bold 11px "Courier New", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('DIAL THIMBLE TO MATCH NOTCH ↓', hx, hy);
+    }
 
     ctx.restore();
   }
