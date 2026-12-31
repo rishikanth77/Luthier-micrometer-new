@@ -185,7 +185,8 @@ h2 {
 }
 
 button#startBtn,
-button#restartBtn {
+button#restartBtn,
+button#nextBtn {
   appearance: none;
   padding: 11px 30px;
   font-family: "Courier New", Courier, monospace;
@@ -200,6 +201,7 @@ button#restartBtn {
 }
 
 button#startBtn:hover,
-button#restartBtn:hover {
+button#restartBtn:hover,
+button#nextBtn:hover {
   filter: brightness(1.12);
 }

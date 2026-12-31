@@ -16,6 +16,7 @@
   const endStats = document.getElementById('endStats');
   const startBtn = document.getElementById('startBtn');
   const restartBtn = document.getElementById('restartBtn');
+  const nextBtn = document.getElementById('nextBtn');
   const retryBtn = document.getElementById('retryBtn');
   const muteBtn = document.getElementById('muteBtn');
 
@@ -187,6 +188,40 @@
   const MARBLE_RADIUS = 10;
   const MARBLE_DIAMETER = MARBLE_RADIUS * 2; // 20px test marble diameter
 
+  // Separate configurations for Level 1 (Tutorial) and Level 2 (Dual-Target Challenge)
+  const LEVEL_CONFIGS = {
+    1: {
+      level: 1,
+      name: 'GUIDED STARTER · LUTHIER MICROMETER',
+      isPractice: true,
+      activeBenches: [0],
+      quota: 2,
+      tolerance: 0.13,
+      marbleSpeed: 52,
+      spawnInterval: 1.6,
+      driftSpeed: 0,
+      pressureCreep: 0,
+      tensionCreep: 0,
+      startPressure: 12,
+      startTension: 8,
+    },
+    2: {
+      level: 2,
+      name: 'LEVEL 2 · DUAL-TARGET SPLIT LANES',
+      isPractice: false,
+      activeBenches: [0, 1],
+      quota: 8,
+      tolerance: 0.095,
+      marbleSpeed: 98,
+      spawnInterval: 1.9,
+      driftSpeed: 0.028,
+      pressureCreep: 3.3,
+      tensionCreep: 2.5,
+      startPressure: 24,
+      startTension: 16,
+    },
+  };
+
   // Compute narrow bridge rail clearance compared against the test marble diameter.
   // Guarantees clearance >= MARBLE_DIAMETER iff |dial - target| <= tolerance.
   function getRailClearance(bench) {
@@ -297,44 +332,56 @@
   }
 
   function resetGame(nextShift = false, startPractice = true) {
+    const levelNum = nextShift ? 2 : (startPractice ? 1 : 2);
+    const cfg = LEVEL_CONFIGS[levelNum];
     state.mode = 'playing';
-    state.isPractice = !nextShift && startPractice;
+    state.level = cfg.level;
+    state.isPractice = cfg.isPractice;
+    state.activeBenches = cfg.activeBenches.slice();
     state.practiceCleared = 0;
-    state.hintDismissed = false;
+    state.practiceQuota = LEVEL_CONFIGS[1].quota;
+    state.hintDismissed = !cfg.isPractice;
     state.time = 0;
     state.elapsed = 0;
     state.elapsedFrozen = null;
-    state.pressure = state.isPractice ? 12 : 22;
-    state.tension = state.isPractice ? 8 : 14;
+    state.pressure = cfg.startPressure;
+    state.tension = cfg.startTension;
     state.calibrated = 0;
     state.missed = 0;
-    state.shift = nextShift ? state.shift + 1 : 1;
-    state.quota = 10 + state.shift * 2;
-    state.selectedBench = 0;
+    state.shift = cfg.level;
+    state.quota = cfg.quota;
+    state.selectedBench = cfg.activeBenches[0];
     state.shake = 0;
     state.flashRed = 0;
-    state.spawnTimer = 1.2;
+    state.spawnTimer = 1.0;
     state.dragBench = -1;
     state.marbles = [];
     state.sparks = [];
     createBenches();
-    if (state.isPractice) {
-      // Calm guided starter setup: clear target offset on Bench I
+    for (const bench of state.benches) {
+      if (cfg.activeBenches.includes(bench.index)) {
+        bench.tolerance = cfg.tolerance;
+        bench.driftSpeed = cfg.driftSpeed;
+      }
+    }
+    if (cfg.isPractice) {
+      // Preserve Level 1's exact original setup
       state.benches[0].dial = state.benches[0].parts.thimble.resetValue;
       state.benches[0].target = state.benches[0].parts.bridge.resetValue;
-      state.benches[0].tolerance = 0.13;
-      state.benches[0].driftSpeed = 0;
     }
     syncPartStates();
-    spawnMarble(0);
+    spawnMarble(cfg.activeBenches[0]);
     titleOverlay.classList.remove('active');
     endOverlay.classList.remove('active');
+    nextBtn.style.display = 'none';
   }
 
   function spawnMarble(forcedBench = -1) {
-    const idx = state.isPractice
-      ? 0
-      : (forcedBench >= 0 ? forcedBench : Math.floor(Math.random() * BENCH_COUNT));
+    const pool = state.activeBenches && state.activeBenches.length ? state.activeBenches : [0];
+    const idx = forcedBench >= 0 && pool.includes(forcedBench)
+      ? forcedBench
+      : pool[Math.floor(Math.random() * pool.length)];
+    const cfg = LEVEL_CONFIGS[state.level || 1];
     const bench = state.benches[idx];
     // Ensure target is visibly offset from current dial so the player must calibrate
     if (!state.isPractice && Math.abs(bench.target - bench.dial) < 0.16) {
@@ -342,14 +389,14 @@
       bench.target = Math.max(0.14, Math.min(0.86, bench.dial + shift));
     }
     const baseSpeed = state.isPractice
-      ? 52
-      : 76 + state.shift * 11 + state.tension * 0.28;
+      ? cfg.marbleSpeed
+      : cfg.marbleSpeed + state.tension * 0.22;
     state.marbles.push({
       benchIndex: idx,
       x: BENCH_LEFT + 28,
       yOffset: 0,
-      speed: state.isPractice ? baseSpeed : baseSpeed + Math.random() * 18,
-      radius: 10,
+      speed: state.isPractice ? baseSpeed : baseSpeed + Math.random() * 14,
+      radius: MARBLE_RADIUS,
       resolved: false,
       passed: false,
       rot: 0,
@@ -435,7 +482,8 @@
       <div>MISSED<strong>${state.missed}</strong></div>
       <div>PEAK TENSION<strong>${Math.round(state.tension)}%</strong></div>
     `;
-    restartBtn.textContent = won ? `NEXT SHIFT (${state.shift + 1})` : 'RESTART SHIFT';
+    restartBtn.textContent = won ? 'REPLAY LEVEL' : 'RESTART';
+    nextBtn.style.display = (won && state.isPractice) ? 'inline-block' : 'none';
     endOverlay.classList.add('active');
   }
 
@@ -1205,7 +1253,12 @@
 
   restartBtn.addEventListener('click', () => {
     AudioEngine.init();
-    resetGame(state.mode === 'won');
+    resetGame(false, state.isPractice);
+  });
+
+  nextBtn.addEventListener('click', () => {
+    AudioEngine.init();
+    resetGame(true, false);
   });
 
   retryBtn.addEventListener('click', () => {
