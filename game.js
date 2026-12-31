@@ -183,6 +183,7 @@
   const THIMBLE_X = 590;
   const FUNNEL_X = 815;
   const REDLINE = 80; // Critical pressure redline threshold
+  const THIMBLE_TICK = 0.05; // One discrete micrometer thimble tick per input
 
   // Game state
   const state = {
@@ -364,11 +365,25 @@
 
   function adjustBenchDial(bench, delta) {
     const prev = bench.dial;
-    bench.dial = Math.max(0, Math.min(1, bench.dial + delta));
+    bench.dial = Math.max(0, Math.min(1, +(bench.dial + delta).toFixed(4)));
     bench.thimbleAngle += (bench.dial - prev) * Math.PI * 10;
     if (Math.abs(bench.dial - prev) > 0.002) {
       AudioEngine.playThimbleClick();
     }
+    syncPartStates();
+  }
+
+  // Unified action mapped by BOTH keyboard and pointer inputs (one tick per input)
+  function turnThimbleTick(benchIndex, dir) {
+    const bench = state.benches[benchIndex];
+    if (!bench) return;
+    state.selectedBench = benchIndex;
+    adjustBenchDial(bench, dir * THIMBLE_TICK);
+  }
+
+  function clearHeldInput() {
+    state.keys = {};
+    state.dragBench = -1;
   }
 
   function dampenSelectedBench() {
@@ -447,15 +462,7 @@
       return;
     }
 
-    // Keyboard dialing
-    const activeBench = state.benches[state.selectedBench];
-    const dialRate = (state.keys['ShiftLeft'] || state.keys['ShiftRight']) ? 0.32 : 0.72;
-    if (state.keys['ArrowLeft'] || state.keys['KeyA']) {
-      adjustBenchDial(activeBench, -dialRate * dt);
-    }
-    if (state.keys['ArrowRight'] || state.keys['KeyD']) {
-      adjustBenchDial(activeBench, dialRate * dt);
-    }
+    // Keyboard dialing is handled discretely on keydown (one tick per press)
 
     // Passive pressure & dissonant string tension creep (inactive during guided practice)
     if (!state.isPractice) {
@@ -1082,16 +1089,29 @@
     return -1;
   }
 
-  // Input listeners
+  // Input listeners — pointer and keyboard map to the exact same turnThimbleTick action
   canvas.addEventListener('pointerdown', (e) => {
     if (state.mode !== 'playing') return;
     const pos = getCanvasPos(e);
     const idx = hitTestBench(pos.x, pos.y);
     if (idx >= 0) {
       state.selectedBench = idx;
-      state.dragBench = idx;
-      state.dragLastX = pos.x;
-      canvas.setPointerCapture(e.pointerId);
+      const th = state.benches[idx].parts.thimble;
+      const halfW = th.shape.w / 2;
+      const halfH = th.shape.h / 2;
+      if (
+        pos.x >= th.position.x - halfW &&
+        pos.x <= th.position.x + halfW &&
+        pos.y >= th.position.y - halfH &&
+        pos.y <= th.position.y + halfH
+      ) {
+        // Discrete one-tick pointer press on left (−) or right (+) half of the thimble
+        turnThimbleTick(idx, pos.x < th.position.x ? -1 : 1);
+      } else {
+        state.dragBench = idx;
+        state.dragLastX = pos.x;
+        canvas.setPointerCapture(e.pointerId);
+      }
     }
   });
 
@@ -1115,8 +1135,7 @@
     const pos = getCanvasPos(e);
     const idx = hitTestBench(pos.x, pos.y);
     const targetIdx = idx >= 0 ? idx : state.selectedBench;
-    state.selectedBench = targetIdx;
-    adjustBenchDial(state.benches[targetIdx], e.deltaY > 0 ? 0.045 : -0.045);
+    turnThimbleTick(targetIdx, e.deltaY > 0 ? 1 : -1);
     e.preventDefault();
   }, { passive: false });
 
@@ -1131,6 +1150,10 @@
       state.selectedBench = (state.selectedBench + BENCH_COUNT - 1) % BENCH_COUNT;
     } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
       state.selectedBench = (state.selectedBench + 1) % BENCH_COUNT;
+    } else if (!e.repeat && (e.code === 'ArrowLeft' || e.code === 'KeyA')) {
+      turnThimbleTick(state.selectedBench, -1);
+    } else if (!e.repeat && (e.code === 'ArrowRight' || e.code === 'KeyD')) {
+      turnThimbleTick(state.selectedBench, 1);
     } else if (e.code === 'Space') {
       e.preventDefault();
       dampenSelectedBench();
@@ -1140,6 +1163,8 @@
   window.addEventListener('keyup', (e) => {
     state.keys[e.code] = false;
   });
+
+  window.addEventListener('blur', clearHeldInput);
 
   startBtn.addEventListener('click', () => {
     AudioEngine.init();
