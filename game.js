@@ -219,6 +219,11 @@
       tensionCreep: 2.5,
       startPressure: 24,
       startTension: 16,
+      recoveryDuration: 4.0,
+      warningDuration: 2.0,
+      activeDuration: 3.0,
+      surgeMult: 1.9,
+      recoveryMult: 0.5,
     },
   };
 
@@ -536,26 +541,29 @@
 
     // Passive pressure & dissonant string tension creep (inactive during guided practice)
     if (!state.isPractice) {
-      // Advance Level 2 timed obstacle cycle: recovery (4s) -> warning (2s) -> active (3s)
+      const cfg = LEVEL_CONFIGS[state.level] || LEVEL_CONFIGS[2];
+      // Advance Level 2 timed obstacle cycle from level config limits
       state.surgeTimer -= dt;
       if (state.surgeTimer <= 0) {
         if (state.surgePhase === 'recovery') {
           state.surgePhase = 'warning';
-          state.surgeTimer = 2.0;
+          state.surgeTimer = cfg.warningDuration;
         } else if (state.surgePhase === 'warning') {
           state.surgePhase = 'active';
-          state.surgeTimer = 3.0;
+          state.surgeTimer = cfg.activeDuration;
           state.shake = Math.max(state.shake, 4);
         } else {
           state.surgePhase = 'recovery';
-          state.surgeTimer = 4.0;
+          state.surgeTimer = cfg.recoveryDuration;
         }
       }
 
       const alignedCount = state.benches.filter(isBenchAligned).length;
-      const surgeMult = state.surgePhase === 'active' ? 1.9 : (state.surgePhase === 'recovery' ? 0.5 : 1.0);
-      const pressureCreep = (2.6 + state.shift * 0.45 - alignedCount * 0.55) * surgeMult;
-      const tensionCreep = (1.9 + state.shift * 0.4 + (state.pressure > REDLINE ? 2.4 : 0) - alignedCount * 0.4) * surgeMult;
+      const surgeMult = state.surgePhase === 'active'
+        ? cfg.surgeMult
+        : (state.surgePhase === 'recovery' ? cfg.recoveryMult : 1.0);
+      const pressureCreep = (cfg.pressureCreep - alignedCount * 0.55) * surgeMult;
+      const tensionCreep = (cfg.tensionCreep + (state.pressure > REDLINE ? 2.4 : 0) - alignedCount * 0.4) * surgeMult;
 
       state.pressure = Math.max(0, Math.min(100, state.pressure + pressureCreep * dt));
       state.tension = Math.max(0, Math.min(100, state.tension + tensionCreep * dt));
