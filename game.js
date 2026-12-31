@@ -203,6 +203,8 @@
     practiceQuota: 2,
     hintDismissed: false,
     time: 0,
+    elapsed: 0,
+    elapsedFrozen: null,
     pressure: 22,       // 0..100, exceeds 100 -> rupture
     tension: 14,        // 0..100, reaches 100 -> dissonant strings block route
     calibrated: 0,
@@ -300,6 +302,8 @@
     state.practiceCleared = 0;
     state.hintDismissed = false;
     state.time = 0;
+    state.elapsed = 0;
+    state.elapsedFrozen = null;
     state.pressure = state.isPractice ? 12 : 22;
     state.tension = state.isPractice ? 8 : 14;
     state.calibrated = 0;
@@ -417,6 +421,7 @@
 
   function triggerEnd(won, reason) {
     state.mode = won ? 'won' : 'lost';
+    state.elapsedFrozen = state.elapsed;
     if (!won) {
       AudioEngine.playRupture();
       state.shake = 18;
@@ -471,6 +476,8 @@
       AudioEngine.updateDrone(state.tension, state.pressure, false);
       return;
     }
+
+    state.elapsed += dt;
 
     // Keyboard dialing is handled discretely on keydown (one tick per press)
 
@@ -735,10 +742,13 @@
       92
     );
 
+    const displayTime = (state.elapsedFrozen !== null ? state.elapsedFrozen : state.elapsed).toFixed(1);
     ctx.fillStyle = '#9c876a';
     ctx.font = '10px "Courier New", monospace';
     ctx.fillText(
-      state.isPractice ? 'CALM BENCH PRACTICE · HAZARDS OFF' : `MISSED: ${state.missed}   SPACE: DAMPEN BENCH`,
+      state.isPractice
+        ? `TIME ${displayTime}s · CALM PRACTICE · HAZARDS OFF`
+        : `TIME ${displayTime}s · MISSED: ${state.missed} · SPACE: DAMPEN`,
       62,
       111
     );
